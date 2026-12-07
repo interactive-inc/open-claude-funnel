@@ -168,3 +168,60 @@ test("a host callback can reenter tick without deadlock or duplicate delivery", 
   })
   expect(delivered).toEqual(["a"])
 })
+
+test("a failed entry does not skip later entries in the same minute", async () => {
+  const skipEntry = (id: string): CronScheduleEntry => ({ ...entry(id), catchupPolicy: "skip" })
+  const listener = new FunnelScheduleListener({
+    config: {
+      id: "schedule",
+      name: "schedule",
+      type: "schedule",
+      entries: [skipEntry("a"), skipEntry("b"), skipEntry("c")],
+    },
+    lastFiredStore: new FunnelScheduleStateStore(),
+    now: () => new Date("2026-01-01T00:00:00.000Z"),
+  })
+  const delivered: string[] = []
+  await expect(
+    listener.tick(async (content) => {
+      if (content === "b") throw new Error("delivery failed")
+      delivered.push(content)
+    }),
+  ).rejects.toThrow("delivery failed")
+  expect(delivered).toEqual(["a", "c"])
+})
+
+test("a weekly cron with catch-up all keeps firing after its first week", async () => {
+  let now = new Date(2026, 0, 5, 9, 0)
+  const listener = new FunnelScheduleListener({
+    config: {
+      id: "schedule",
+      name: "schedule",
+      type: "schedule",
+      entries: [
+        {
+          ...entry("weekly"),
+          cron: "0 9 * * 1",
+          createdAt: new Date(2026, 0, 5, 8, 0).toISOString(),
+        },
+      ],
+    },
+    lastFiredStore: new FunnelScheduleStateStore(),
+    now: () => now,
+  })
+  const fired: string[] = []
+  const notify = async (_content: string, meta?: Record<string, string>) => {
+    fired.push(meta!.fired_at!)
+  }
+  await listener.tick(notify)
+  for (const day of [6, 9, 12]) {
+    now = new Date(2026, 0, day, 9, 0)
+    await listener.tick(notify)
+  }
+  now = new Date(2026, 0, 12, 9, 0)
+  await listener.tick(notify)
+  expect(fired).toEqual([
+    new Date(2026, 0, 5, 9, 0).toISOString(),
+    new Date(2026, 0, 12, 9, 0).toISOString(),
+  ])
+})

@@ -238,12 +238,20 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
     if (!this.isCurrent(run)) return
     if (this.pruneRemovedEntries(state)) this.saveState(state)
 
+    // One failing entry must not cost later entries their minute (a skip-policy
+    // entry would lose it for good). Report the first failure after the pass.
+    let failure: { error: unknown } | null = null
     for (const entry of this.config.entries) {
       if (!this.isCurrent(run)) break
       if (!entry.enabled) continue
 
-      await this.fireEntry(entry, now, state, notify, run)
+      try {
+        await this.fireEntry(entry, now, state, notify, run)
+      } catch (error) {
+        failure ??= { error }
+      }
     }
+    if (failure) throw failure.error
   }
 
   private async fireEntry(
