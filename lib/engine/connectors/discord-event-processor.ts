@@ -29,8 +29,9 @@ export class FunnelDiscordEventProcessor {
   }
 
   process(message: DiscordInboundMessage): DiscordProcessed {
-    if (message.authorIsBot || (this.ownUserId !== "" && message.authorId === this.ownUserId))
-      return { skip: true }
+    // Only the connector's own posts are dropped. Other bots are forwarded like
+    // any author; whether to act on them is the subscriber's decision.
+    if (this.ownUserId !== "" && message.authorId === this.ownUserId) return { skip: true }
 
     const mentioned = this.ownUserId ? message.mentionedUserIds.includes(this.ownUserId) : false
     const content = JSON.stringify(message.raw)
@@ -43,6 +44,7 @@ export class FunnelDiscordEventProcessor {
         event_type: "discord",
         channel_id: message.channelId,
         user_id: message.authorId,
+        author_is_bot: String(message.authorIsBot),
         mentioned: String(mentioned),
         guild_id: message.guildId ?? "",
       },

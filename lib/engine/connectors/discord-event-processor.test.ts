@@ -25,7 +25,7 @@ describe("FunnelDiscordEventProcessor", () => {
         skip: false,
         content: '{"content":"retry"}',
       })
-      expect(processor.process({ ...input, authorIsBot: true })).toEqual({ skip: true })
+      expect(processor.process({ ...input, authorId: "UBOT" })).toEqual({ skip: true })
     })
   }
 
@@ -44,17 +44,21 @@ describe("FunnelDiscordEventProcessor", () => {
     }
   })
 
-  test("skips messages from bots", () => {
-    const result = make().process({
-      authorId: "OTHERBOT",
-      authorIsBot: true,
-      channelId: "C1",
-      guildId: null,
-      mentionedUserIds: [],
-      raw: {},
-    })
+  test("forwards other bots and marks them, but drops its own posts", () => {
+    const from = (authorId: string, authorIsBot: boolean) =>
+      make().process({
+        authorId,
+        authorIsBot,
+        channelId: "C1",
+        guildId: null,
+        mentionedUserIds: [],
+        raw: {},
+      })
 
-    expect(result.skip).toBe(true)
+    expect(from("OTHERBOT", true)).toMatchObject({ skip: false, meta: { author_is_bot: "true" } })
+    expect(from("U1", false)).toMatchObject({ skip: false, meta: { author_is_bot: "false" } })
+    expect(from("UBOT", true)).toEqual({ skip: true })
+    expect(from("UBOT", false)).toEqual({ skip: true })
   })
 
   test("detects mentions", () => {

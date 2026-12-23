@@ -116,7 +116,7 @@ Funnel の生成時に options の値を取得し、registry・チャネル操�
 - Channel Supervisor の起動・終了と `Channel.build` に渡す logger も保護する。同期例外・非同期拒否で失敗した登録の削除を妨げず、他のチャネルの起動や同じ ID の再登録を止めない。
 - Flume を使う listener の診断書き込みと logger は監視用の出力として保護する。同期例外・非同期拒否で起動・配送・停止を中断しない。診断失敗は接続の文脈付きで logger へ通知し、logger 自身の失敗を再帰的に報告しない。実際の通知エラーと後続イベントの処理を失わない。
 - Flume の host log observer も共通の callback 監視を通す。独自の then・catch を持つ Promise の元の拒否を診断に記録し、status の反映や source の後始末を妨げない。
-- Discord の自己投稿は、bot フラグに加えて既知の自分の user ID でも除外する。部分的な更新イベントで bot フラグが省略されても、自己投稿を購読者へ戻さない。空の自分 ID と空の投稿者 ID を同一人物として扱わない。新しい READY は前の本人識別を置き換える。ID が欠けた場合は古い識別を再利用せず、次の有効な READY まで配送を止める。空の `user.id` が有効な `user_id` を隠さない。
+- Discord の自己投稿は、既知の自分の user ID で除外する。部分的な更新イベントで bot フラグが省略されても、自己投稿を購読者へ戻さない。他の bot の投稿は除外せず、meta の `author_is_bot` を添えて購読者へ渡す。応答するかどうかは購読者が決める。空の自分 ID と空の投稿者 ID を同一人物として扱わない。新しい READY は前の本人識別を置き換える。ID が欠けた場合は古い識別を再利用せず、次の有効な READY まで配送を止める。空の `user.id` が有効な `user_id` を隠さない。
 - Discord の公開イベント processor は JSON 本文を生成できない入力を成功扱いしない。`undefined`・function・symbol・本文を返さない `toJSON` は `Discord event could not be serialized` で拒否し、有効な `null`・false・0・空文字の JSON は保持する。自己投稿の除外は本文のシリアライズ前に行う。
 - コネクタの更新は、指定された設定値を検証してから保存する。Slack の `minify`、GitHub の取得間隔、資格情報スロットの不正な型を成功扱いで無視しない。省略された設定は引き継ぎ、検証に失敗した更新は保存済み設定を置き換えない。
 - コネクタ追加と Funnel の初期設定でも、指定された資格情報・`minify`・取得間隔を各コネクタの schema で検証する。不正な型を省略とみなして既定値へ置き換えず、失敗した接続設定を追加しない。
