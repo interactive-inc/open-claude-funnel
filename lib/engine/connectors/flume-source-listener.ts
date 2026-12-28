@@ -19,7 +19,7 @@ import type { FunnelLogger } from "@/engine/logger/logger"
 import type { ConnectorDiagnosticLog } from "@/engine/diagnostic-log/diagnostic-log"
 
 type Props = {
-  /** Funnel connector type ("slack" / "discord" / "gh") — stamped onto diagnostic rows. */
+  /** Funnel connector type ("slack" / "discord") — stamped onto diagnostic rows. */
   type: string
   connectorId: string
   channelId: string | null

@@ -22,7 +22,6 @@ export default defineConfig({
       sqlite: "lib/sqlite.ts",
       "connectors/slack": "lib/engine/connectors/slack.ts",
       "connectors/discord": "lib/engine/connectors/discord.ts",
-      "connectors/gh": "lib/engine/connectors/gh.ts",
       "connectors/schedule": "lib/engine/connectors/schedule.ts",
     },
     format: "esm",

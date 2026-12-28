@@ -3,7 +3,7 @@ import { Funnel } from "@/funnel"
 import type { ConnectorDescriptor } from "@/engine/connectors/connector-descriptor"
 import { FunnelSettingsReader } from "@/engine/settings/settings-reader"
 import type { Settings } from "@/engine/settings/settings-schema"
-import { FunnelGhAdapter } from "@/engine/connectors/gh-adapter"
+import { FunnelDiscordAdapter } from "@/engine/connectors/discord-adapter"
 import { NodeFunnelHttpClient } from "@/engine/http/node-http-client"
 
 class Store extends FunnelSettingsReader {
@@ -184,8 +184,8 @@ test("gateway shutdown interrupts a connector reading a real local HTTP response
   const native = new NodeFunnelHttpClient()
   const descriptor = descriptorFor(
     () =>
-      new FunnelGhAdapter({
-        config: { id: "source", name: "source", type: "gh", token: "example-token" },
+      new FunnelDiscordAdapter({
+        config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
         http: {
           fetch: async (request) => {
             const response = await native.fetch({

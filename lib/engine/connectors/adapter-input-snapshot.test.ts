@@ -1,25 +1,18 @@
-import { expect, test } from "bun:test"
-import { FunnelGhAdapter } from "@/engine/connectors/gh-adapter"
+import { describe, expect, test } from "bun:test"
 import { FunnelDiscordAdapter } from "@/engine/connectors/discord-adapter"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 
-for (const type of ["gh", "discord"] as const) {
+describe("Discord", () => {
   const setup = () => {
     const http = new MemoryFunnelHttpClient().on(() => ({ body: '{"ok":true}' }))
-    const adapter =
-      type === "gh"
-        ? new FunnelGhAdapter({
-            config: { id: "source", name: "source", type: "gh", token: "example-token" },
-            http,
-          })
-        : new FunnelDiscordAdapter({
-            config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
-            http,
-          })
+    const adapter = new FunnelDiscordAdapter({
+      config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
+      http,
+    })
     return { http, adapter }
   }
 
-  test(`${type} sends the same body it inspected for presence`, async () => {
+  test("sends the same body it inspected for presence", async () => {
     const { http, adapter } = setup()
     let reads = 0
     await adapter.call({
@@ -34,7 +27,7 @@ for (const type of ["gh", "discord"] as const) {
   })
 
   for (const method of ["GET", "HEAD"] as const) {
-    test(`${type} ${method} does not evaluate an unused request body`, async () => {
+    test(`${method} does not evaluate an unused request body`, async () => {
       const { http, adapter } = setup()
       await expect(
         adapter.call({
@@ -51,7 +44,7 @@ for (const type of ["gh", "discord"] as const) {
   }
 
   for (const leadingSlash of [false, true]) {
-    test(`${type} captures its ${leadingSlash ? "absolute" : "relative"} API path once`, async () => {
+    test(`captures its ${leadingSlash ? "absolute" : "relative"} API path once`, async () => {
       const { http, adapter } = setup()
       let reads = 0
       await adapter.call({
@@ -60,10 +53,8 @@ for (const type of ["gh", "discord"] as const) {
           return ++reads === 1 ? `${leadingSlash ? "/" : ""}messages` : "/other"
         },
       })
-      expect(http.calls[0]!.url).toBe(
-        type === "gh" ? "https://api.github.com/messages" : "https://discord.com/api/v10/messages",
-      )
+      expect(http.calls[0]!.url).toBe("https://discord.com/api/v10/messages")
       expect(reads).toBe(1)
     })
   }
-}
+})

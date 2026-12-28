@@ -272,15 +272,6 @@ export class FunnelChannels {
     this.updateConnector(channelName, connectorName, fields)
   }
 
-  /** Back-compat wrapper for `updateConnector` on a gh connector. */
-  updateGhConnector(
-    channelName: string,
-    connectorName: string,
-    fields: { pollInterval?: number },
-  ): void {
-    this.updateConnector(channelName, connectorName, fields)
-  }
-
   /** Back-compat wrapper for `updateConnector` on a discord connector. */
   updateDiscordConnector(
     channelName: string,

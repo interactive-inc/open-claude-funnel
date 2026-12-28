@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Funnel } from "@/funnel"
-import { ghConnector } from "@/engine/connectors/gh-connector"
+import { discordConnector } from "@/engine/connectors/discord-connector"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 import { FunnelGatewayClient } from "@/gateway/gateway-client"
 import { publishRequestSchema } from "@/gateway/publish-schema"
@@ -10,9 +10,9 @@ const setup = () => {
   const http = new MemoryFunnelHttpClient().on(() => ({ body: '{"accepted":true}' }))
   const gateway = new Funnel({
     http,
-    connectors: [ghConnector()],
+    connectors: [discordConnector()],
     channels: [
-      { name: "ops", connectors: [{ name: "source", type: "gh", token: "example-token" }] },
+      { name: "ops", connectors: [{ name: "source", type: "discord", botToken: "example-token" }] },
     ],
   }).gatewayModule({ token: "" })
   return { http, gateway }

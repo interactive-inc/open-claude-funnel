@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { FunnelSlackAdapter } from "@/engine/connectors/slack-adapter"
 import { FunnelDiscordAdapter } from "@/engine/connectors/discord-adapter"
-import { FunnelGhAdapter } from "@/engine/connectors/gh-adapter"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 import type { FunnelHttpClient } from "@/engine/http/http-client"
 
@@ -26,14 +25,6 @@ const adapters = [
       new FunnelDiscordAdapter({
         http,
         config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
-      }),
-  },
-  {
-    name: "GitHub",
-    create: (http: FunnelHttpClient) =>
-      new FunnelGhAdapter({
-        http,
-        config: { id: "source", name: "source", type: "gh", token: "example-token" },
       }),
   },
 ]

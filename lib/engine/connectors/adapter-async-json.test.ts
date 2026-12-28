@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test"
-import { FunnelGhAdapter } from "@/engine/connectors/gh-adapter"
 import { FunnelDiscordAdapter } from "@/engine/connectors/discord-adapter"
 import { FunnelSlackAdapter } from "@/engine/connectors/slack-adapter"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 
-for (const type of ["gh", "discord", "slack"] as const) {
+for (const type of ["discord", "slack"] as const) {
   for (const kind of ["resolved", "rejected", "hidden-then", "thenable"] as const) {
     test(`${type} refuses ${kind} asynchronous JSON values before dispatch`, async () => {
       const http = new MemoryFunnelHttpClient().on(() => ({ body: '{"ok":true}' }))
@@ -12,16 +11,13 @@ for (const type of ["gh", "discord", "slack"] as const) {
         id: "source",
         name: "source",
         type,
-        token: "example-token",
         botToken: "example-token",
         minify: true,
       }
       const adapter =
-        type === "gh"
-          ? new FunnelGhAdapter({ config: { ...config, type }, http })
-          : type === "discord"
-            ? new FunnelDiscordAdapter({ config: { ...config, type }, http })
-            : new FunnelSlackAdapter({ config: { ...config, type }, http })
+        type === "discord"
+          ? new FunnelDiscordAdapter({ config: { ...config, type }, http })
+          : new FunnelSlackAdapter({ config: { ...config, type }, http })
       const bad = () => {
         if (kind === "thenable")
           return {

@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { FunnelFlumeSlackListener } from "@/engine/connectors/slack-flume-listener"
 import { FunnelFlumeDiscordListener } from "@/engine/connectors/discord-flume-listener"
-import { FunnelFlumeGhListener } from "@/engine/connectors/gh-flume-listener"
 import type { FunnelConnectorListener } from "@/engine/connectors/connector-listener"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 import { FunnelListenerRegistry } from "@/engine/connectors/listener-registry"
@@ -16,14 +15,6 @@ class CapturingSlack extends FunnelFlumeSlackListener {
 }
 
 class CapturingDiscord extends FunnelFlumeDiscordListener {
-  startupSignal: AbortSignal | null = null
-  protected override async runStart(options: { signal?: AbortSignal }): Promise<void> {
-    this.startupSignal = options.signal ?? null
-    options.signal?.throwIfAborted()
-  }
-}
-
-class CapturingGh extends FunnelFlumeGhListener {
   startupSignal: AbortSignal | null = null
   protected override async runStart(options: { signal?: AbortSignal }): Promise<void> {
     this.startupSignal = options.signal ?? null
@@ -53,14 +44,6 @@ const fixtures = [
     create: (signal?: AbortSignal) =>
       new CapturingDiscord({
         config: { id: "discord", name: "chat", type: "discord", botToken: "example-token" },
-        signal,
-      }),
-  },
-  {
-    name: "github",
-    create: (signal?: AbortSignal) =>
-      new CapturingGh({
-        config: { id: "github", name: "code", type: "gh", token: "example-token" },
         signal,
       }),
   },

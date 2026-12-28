@@ -7,15 +7,6 @@ import {
 import type { FunnelLogger } from "@/engine/logger/logger"
 
 /**
- * `createFlumeDefaultDeps` is now Flume's contract for "the default runtime."
- * Re-exported only so callers can compose `{ ...flumeRuntimeDeps(), ...override }`
- * without importing two paths. In 0.4 `FlumeSourceOptions.deps` is optional
- * (Flume calls `createFlumeDefaultDeps` itself), so this is only needed when a
- * test wants to override one of the IO boundaries.
- */
-export const flumeRuntimeDeps = createFlumeDefaultDeps
-
-/**
  * Builds runtime deps without dropping prototype methods or eagerly resolving
  * the default WebSocket. Host callbacks keep their original receiver.
  */

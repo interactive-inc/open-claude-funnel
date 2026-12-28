@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { resolveConnectorToken } from "@/engine/connectors/resolve-connector-token"
-import { FunnelGhAdapter } from "@/engine/connectors/gh-adapter"
+import { FunnelDiscordAdapter } from "@/engine/connectors/discord-adapter"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 
 for (const envVar of ["toString", "constructor", "__proto__"]) {
@@ -60,8 +60,8 @@ test("an adapter rejects a missing prototype-named credential before making an e
   const http = new MemoryFunnelHttpClient()
   expect(
     () =>
-      new FunnelGhAdapter({
-        config: { id: "source", name: "source", type: "gh", tokenEnv: "toString" },
+      new FunnelDiscordAdapter({
+        config: { id: "source", name: "source", type: "discord", botTokenEnv: "toString" },
         env: {},
         http,
       }),

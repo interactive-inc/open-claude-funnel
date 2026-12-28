@@ -98,7 +98,7 @@ await funnel.channels.call("ops", "team", {
 })
 ```
 
-Slack、Discord、GitHub の接続は `/connectors/<type>` から必要なものだけ import します。GitHub は受信・送信とも渡された token を使用し、`gh` コマンドや端末のログイン状態に依存しません。
+Slack、Discord の接続は `/connectors/<type>` から必要なものだけ import します。
 
 ## 配信と状態の所有
 

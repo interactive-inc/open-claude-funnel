@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Funnel } from "@/funnel"
-import { ghConnector } from "@/engine/connectors/gh-connector"
+import { discordConnector } from "@/engine/connectors/discord-connector"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 
 const nested = (depth: number) => "[".repeat(depth) + "0" + "]".repeat(depth)
@@ -9,9 +9,9 @@ test("excessively nested HTTP JSON is rejected before parsing, forwarding or pub
   const http = new MemoryFunnelHttpClient().on(() => ({ body: '{"accepted":true}' }))
   const gateway = new Funnel({
     http,
-    connectors: [ghConnector()],
+    connectors: [discordConnector()],
     channels: [
-      { name: "ops", connectors: [{ type: "gh", name: "source", token: "example-token" }] },
+      { name: "ops", connectors: [{ type: "discord", name: "source", botToken: "example-token" }] },
     ],
   }).gatewayModule({ token: "" })
   try {

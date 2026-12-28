@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
 import { FunnelDiscordAdapter } from "@/engine/connectors/discord-adapter"
-import { FunnelGhAdapter } from "@/engine/connectors/gh-adapter"
 import type { JsonValue } from "@/engine/connectors/connector-adapter"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 import { discordConnector } from "@/engine/connectors/discord-connector"
@@ -38,34 +37,13 @@ test("Discord HEAD sends no body and accepts a successful empty response", async
   expect(http.calls[0]?.body).toBeUndefined()
 })
 
-test("GitHub HEAD accepts a successful empty response", async () => {
-  const http = new MemoryFunnelHttpClient().on(() => ({ status: 200 }))
-  const adapter = new FunnelGhAdapter({
-    config: { id: "gh", name: "code", type: "gh", token: "example-token" },
-    http,
-  })
-  expect(await adapter.call({ method: "HEAD", path: "user", body: { ignored: true } })).toBeNull()
-  expect(http.calls[0]?.body).toBeUndefined()
+test("Discord accepts a bodyless 205 success response", async () => {
+  const http = new MemoryFunnelHttpClient().on(() => ({ status: 205 }))
+  const adapter = new FunnelDiscordAdapter({ config: { ...discordConfig, type: "discord" }, http })
+  for (const method of ["GET", "POST", "DELETE"])
+    expect(await adapter.call({ method, path: "example" })).toBeNull()
+  expect(http.calls).toHaveLength(3)
 })
-
-for (const type of ["gh", "discord"] as const) {
-  test(`${type} accepts a bodyless 205 success response`, async () => {
-    const http = new MemoryFunnelHttpClient().on(() => ({ status: 205 }))
-    const adapter =
-      type === "gh"
-        ? new FunnelGhAdapter({
-            config: { id: "source", name: "source", type, token: "example-token" },
-            http,
-          })
-        : new FunnelDiscordAdapter({
-            config: { id: "source", name: "source", type, botToken: "example-token" },
-            http,
-          })
-    for (const method of ["GET", "POST", "DELETE"])
-      expect(await adapter.call({ method, path: "example" })).toBeNull()
-    expect(http.calls).toHaveLength(3)
-  })
-}
 
 for (const status of [204, 205]) {
   test(`authenticated gateway calls preserve empty arrays with a ${status} response`, async () => {

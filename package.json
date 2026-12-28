@@ -1,12 +1,11 @@
 {
   "name": "@interactive-inc/claude-funnel",
-  "version": "0.74.0",
+  "version": "0.75.0",
   "description": "Connection library for routing external events to channel subscribers. Host-owned configuration, runtime and persistence.",
   "keywords": [
     "connections",
     "discord",
     "events",
-    "github",
     "slack",
     "websocket"
   ],
@@ -78,11 +77,6 @@
       "types": "./dist/connectors/discord.d.ts",
       "import": "./dist/connectors/discord.js",
       "default": "./dist/connectors/discord.js"
-    },
-    "./connectors/gh": {
-      "types": "./dist/connectors/gh.d.ts",
-      "import": "./dist/connectors/gh.js",
-      "default": "./dist/connectors/gh.js"
     },
     "./connectors/schedule": {
       "types": "./dist/connectors/schedule.d.ts",

@@ -35,7 +35,7 @@ export type ConnectorConnectionStatus = (typeof CONNECTOR_CONNECTION_STATUSES)[n
 
 /**
  * Rows stored in the diagnostic tables. Connector-agnostic on purpose: `type`
- * carries the listener kind ("slack" | "discord" | "gh" | "schedule") so new
+ * carries the listener kind ("slack" | "discord" | "schedule") so new
  * connectors land in the same tables without a schema change. `event_id` is
  * the correlation key the listener mints once per inbound event and stamps
  * onto both the raw and processed rows, so the two are joinable even though

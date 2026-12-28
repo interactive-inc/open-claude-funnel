@@ -2,12 +2,11 @@ import { expect, test } from "bun:test"
 import { Funnel } from "@/funnel"
 import { slackConnector } from "@/engine/connectors/slack-connector"
 import { discordConnector } from "@/engine/connectors/discord-connector"
-import { ghConnector } from "@/engine/connectors/gh-connector"
 import { slackConnectorSchema } from "@/engine/connectors/slack-connector-schema"
 
 const setup = () =>
   new Funnel({
-    connectors: [slackConnector(), discordConnector(), ghConnector()],
+    connectors: [slackConnector(), discordConnector()],
     channels: [
       {
         name: "ops",
@@ -20,7 +19,6 @@ const setup = () =>
             minify: true,
           },
           { type: "discord", name: "discord", botToken: "example-discord-token" },
-          { type: "gh", name: "gh", token: "example-code-token", pollInterval: 60 },
         ],
       },
     ],
@@ -54,25 +52,11 @@ test.each([
   { name: "slack", field: "botTokenEnv" },
   { name: "discord", field: "botToken" },
   { name: "discord", field: "botTokenEnv" },
-  { name: "gh", field: "token" },
-  { name: "gh", field: "tokenEnv" },
 ])("invalid $name $field updates reject instead of silently retaining old credentials", (input) => {
   const funnel = setup()
   const before = JSON.stringify(funnel.channels.getConnector("ops", input.name))
   expect(() => funnel.channels.updateConnector("ops", input.name, { [input.field]: 42 })).toThrow()
   expect(JSON.stringify(funnel.channels.getConnector("ops", input.name))).toBe(before)
-})
-
-test("invalid GitHub poll interval updates reject rather than reporting success", () => {
-  const funnel = setup()
-  expect(() => funnel.channels.updateConnector("ops", "gh", { pollInterval: "10" })).toThrow()
-})
-
-test("GitHub interval updates survive an unrelated credential update", () => {
-  const funnel = setup()
-  funnel.channels.updateConnector("ops", "gh", { pollInterval: 10 })
-  funnel.channels.updateConnector("ops", "gh", { token: "example-replacement-token" })
-  expect(funnel.channels.getConnector("ops", "gh")).toMatchObject({ pollInterval: 10 })
 })
 
 test("a mixed valid and invalid credential update cannot partially replace a slot", () => {

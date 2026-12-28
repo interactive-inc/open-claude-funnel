@@ -1,36 +1,30 @@
 import { expect, test } from "bun:test"
 import { runInNewContext } from "node:vm"
-import { FunnelGhAdapter } from "@/engine/connectors/gh-adapter"
 import { FunnelDiscordAdapter } from "@/engine/connectors/discord-adapter"
 import { FunnelSlackAdapter } from "@/engine/connectors/slack-adapter"
 import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 import type { JsonValue } from "@/engine/connectors/connector-adapter"
 
-for (const type of ["gh", "discord", "slack"] as const) {
+for (const type of ["discord", "slack"] as const) {
   test(`${type} refuses non-finite JSON numbers before sending external requests`, async () => {
     const http = new MemoryFunnelHttpClient().on(() => ({ body: '{"ok":true}' }))
     const adapter =
-      type === "gh"
-        ? new FunnelGhAdapter({
-            config: { id: "source", name: "source", type, token: "example-token" },
+      type === "discord"
+        ? new FunnelDiscordAdapter({
+            config: { id: "source", name: "source", type, botToken: "example-token" },
             http,
           })
-        : type === "discord"
-          ? new FunnelDiscordAdapter({
-              config: { id: "source", name: "source", type, botToken: "example-token" },
-              http,
-            })
-          : new FunnelSlackAdapter({
-              config: {
-                id: "source",
-                name: "source",
-                type,
-                botToken: "example-token",
-                appToken: "example-app-token",
-                minify: true,
-              },
-              http,
-            })
+        : new FunnelSlackAdapter({
+            config: {
+              id: "source",
+              name: "source",
+              type,
+              botToken: "example-token",
+              appToken: "example-app-token",
+              minify: true,
+            },
+            http,
+          })
     for (const numeric of [NaN, Infinity, -Infinity]) {
       for (const value of [
         numeric,

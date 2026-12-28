@@ -3,7 +3,6 @@ import { z } from "zod"
 import { FunnelChannels } from "@/engine/channels/channels"
 import { FunnelConnectorRegistry } from "@/engine/connectors/connector-registry"
 import { discordConnector } from "@/engine/connectors/discord-connector"
-import { ghConnector } from "@/engine/connectors/gh-connector"
 import { scheduleConnector } from "@/engine/connectors/schedule-connector"
 import { scheduleEntrySchema } from "@/engine/connectors/schedule-connector-schema"
 import { slackConnector } from "@/engine/connectors/slack-connector"
@@ -15,7 +14,7 @@ import { MemoryFunnelClock } from "@/engine/time/memory-clock"
 
 const buildRegistry = (): FunnelConnectorRegistry =>
   new FunnelConnectorRegistry({
-    descriptors: [slackConnector(), ghConnector(), discordConnector(), scheduleConnector()],
+    descriptors: [slackConnector(), discordConnector(), scheduleConnector()],
 
     logger: new NoopFunnelLogger(),
   })

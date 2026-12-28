@@ -1,36 +1,7 @@
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import { FunnelFlumeDiscordListener } from "@/engine/connectors/discord-flume-listener"
-import { FunnelFlumeGhListener } from "@/engine/connectors/gh-flume-listener"
 
-test("GitHub stop during token resolution prevents a late poller from opening", async () => {
-  let requests = 0
-  const listener = new FunnelFlumeGhListener({
-    config: { id: "source", name: "source", type: "gh", token: "example-token" },
-    flumeDeps: {
-      fetch: async () => {
-        requests++
-        return new Response("[]", { headers: { "content-type": "application/json" } })
-      },
-    },
-  })
-  const starting = listener
-    .start(async () => {})
-    .then(
-      () => null,
-      (error: unknown) => error,
-    )
-  try {
-    await listener.stop()
-    expect(await starting).toMatchObject({ name: "AbortError" })
-    expect(requests).toBe(0)
-    expect(listener.isAlive()).toBe(false)
-  } finally {
-    await starting
-    await listener.stop()
-  }
-})
-
-for (const type of ["discord", "gh"] as const) {
+describe("Discord", () => {
   const build = () => {
     const entered = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
@@ -48,21 +19,13 @@ for (const type of ["discord", "gh"] as const) {
         return capture(options)
       }
     }
-    class Gh extends FunnelFlumeGhListener {
-      protected override runStart(options: { signal?: AbortSignal }) {
-        return capture(options)
-      }
-    }
-    const listener =
-      type === "discord"
-        ? new Discord({
-            config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
-          })
-        : new Gh({ config: { id: "source", name: "source", type: "gh", token: "example-token" } })
+    const listener = new Discord({
+      config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
+    })
     return { listener, entered, release, signal: () => signal, opens: () => opens }
   }
 
-  test(`${type} direct stop cancels an in-flight start`, async () => {
+  test("direct stop cancels an in-flight start", async () => {
     const run = build()
     const starting = run.listener.start(async () => {})
     try {
@@ -78,7 +41,7 @@ for (const type of ["discord", "gh"] as const) {
     }
   })
 
-  test(`${type} duplicate starts cannot open a second source`, async () => {
+  test("duplicate starts cannot open a second source", async () => {
     const run = build()
     const starting = run.listener.start(async () => {})
     try {
@@ -95,7 +58,7 @@ for (const type of ["discord", "gh"] as const) {
     }
   })
 
-  test(`${type} a canceled startup's late failure cannot stop its replacement`, async () => {
+  test("a canceled startup's late failure cannot stop its replacement", async () => {
     const run = build()
     const first = run.listener.start(async () => {})
     let replacement: Promise<void> | undefined
@@ -116,37 +79,4 @@ for (const type of ["discord", "gh"] as const) {
       await run.listener.stop()
     }
   })
-}
-
-test("GitHub remains alive across HTTP degradation while its poll timer runs", async () => {
-  let poll = () => {}
-  let status = 200
-  const listener = new FunnelFlumeGhListener({
-    config: { id: "gh", name: "gh", type: "gh", token: "example" },
-    flumeDeps: {
-      fetch: async () => new Response("[]", { status }),
-      setInterval: (fn) => {
-        poll = fn
-        return 1
-      },
-      clearInterval: () => {},
-    },
-  })
-  await listener.start(async () => {})
-  try {
-    status = 503
-    for (let i = 0; i < 3; i++) {
-      poll()
-      await Bun.sleep(1)
-    }
-    expect(listener.isConnected()).toBe(false)
-    expect(listener.isAlive()).toBe(true)
-    status = 200
-    poll()
-    await Bun.sleep(1)
-    expect(listener.isConnected()).toBe(true)
-  } finally {
-    await listener.stop()
-  }
-  expect(listener.isAlive()).toBe(false)
 })

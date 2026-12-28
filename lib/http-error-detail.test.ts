@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test"
-import { FunnelGhAdapter } from "@/engine/connectors/gh-adapter"
 import { FunnelDiscordAdapter } from "@/engine/connectors/discord-adapter"
 import type { FunnelHttpClient } from "@/engine/http/http-client"
 import { FunnelGatewayClient } from "@/gateway/gateway-client"
 
-for (const type of ["gateway", "gh", "discord"] as const) {
+for (const type of ["gateway", "discord"] as const) {
   for (const unreadable of [false, true]) {
     test(`${type} preserves HTTP failure context when reading its error body fails (unreadable=${unreadable})`, async () => {
       const failure = unreadable ? Object.create(null) : new Error("stream reset")
@@ -38,16 +37,10 @@ for (const type of ["gateway", "gh", "discord"] as const) {
           return response
         },
       })
-      const adapter =
-        type === "gh"
-          ? new FunnelGhAdapter({
-              config: { id: "source", name: "source", type, token: "example-token" },
-              http,
-            })
-          : new FunnelDiscordAdapter({
-              config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
-              http,
-            })
+      const adapter = new FunnelDiscordAdapter({
+        config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
+        http,
+      })
       if (type === "gateway") {
         expect(await client.publish("channel", { content: "input" })).toEqual({
           state: "error",
@@ -55,7 +48,7 @@ for (const type of ["gateway", "gh", "discord"] as const) {
         })
       } else {
         await expect(adapter.call({ method: "GET", path: "example" })).rejects.toThrow(
-          `${type === "gh" ? "GitHub" : "Discord"} API failed (503): response body read failed: ${detail}`,
+          `Discord API failed (503): response body read failed: ${detail}`,
         )
       }
       broken = false
@@ -69,37 +62,29 @@ for (const type of ["gateway", "gh", "discord"] as const) {
   }
 }
 
-for (const type of ["gh", "discord"] as const) {
-  test(`${type} preserves cancellation while its error body fails`, async () => {
-    const controller = new AbortController()
-    const reason = new Error("operation canceled")
-    const http: FunnelHttpClient = {
-      async fetch() {
-        return {
-          status: 503,
-          ok: false,
-          async text() {
-            controller.abort(reason)
-            throw new Error("body aborted")
-          },
-          async json() {
-            return null
-          },
-        }
-      },
-    }
-    const adapter =
-      type === "gh"
-        ? new FunnelGhAdapter({
-            config: { id: "source", name: "source", type, token: "example-token" },
-            http,
-          })
-        : new FunnelDiscordAdapter({
-            config: { id: "source", name: "source", type, botToken: "example-token" },
-            http,
-          })
-    await expect(
-      adapter.call({ method: "GET", path: "example", signal: controller.signal }),
-    ).rejects.toBe(reason)
+test("Discord preserves cancellation while its error body fails", async () => {
+  const controller = new AbortController()
+  const reason = new Error("operation canceled")
+  const http: FunnelHttpClient = {
+    async fetch() {
+      return {
+        status: 503,
+        ok: false,
+        async text() {
+          controller.abort(reason)
+          throw new Error("body aborted")
+        },
+        async json() {
+          return null
+        },
+      }
+    },
+  }
+  const adapter = new FunnelDiscordAdapter({
+    config: { id: "source", name: "source", type: "discord", botToken: "example-token" },
+    http,
   })
-}
+  await expect(
+    adapter.call({ method: "GET", path: "example", signal: controller.signal }),
+  ).rejects.toBe(reason)
+})

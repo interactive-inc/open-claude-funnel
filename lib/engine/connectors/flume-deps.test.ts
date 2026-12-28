@@ -149,16 +149,16 @@ describe("flumeLogHandler", () => {
 
     handler!({
       level: "error",
-      source: "github",
+      source: "slack",
       action: "poll",
       message: "http 401",
-      detail: { url: "/notifications", attempt: 3 },
+      detail: { url: "/apps.connections.open", attempt: 3 },
       error: new Error("Unauthorized"),
       timestamp: 0,
     })
 
     const entry = logger.entries[0]!
-    expect(entry.meta?.url).toBe("/notifications")
+    expect(entry.meta?.url).toBe("/apps.connections.open")
     expect(entry.meta?.attempt).toBe(3)
     expect(entry.meta?.error).toBe("Unauthorized")
   })
