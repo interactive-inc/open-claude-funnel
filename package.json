@@ -98,7 +98,7 @@
   },
   "dependencies": {
     "@hono/zod-validator": "0.9.1",
-    "@interactive-inc/flume": "^0.11.0",
+    "@interactive-inc/flume": "^0.13.0",
     "hono": "^4.13.14",
     "zod": "^4.6.7"
   },

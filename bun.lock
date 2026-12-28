@@ -6,7 +6,7 @@
       "name": "open-claude-funnel",
       "dependencies": {
         "@hono/zod-validator": "0.9.1",
-        "@interactive-inc/flume": "^0.11.0",
+        "@interactive-inc/flume": "^0.13.0",
         "hono": "^4.13.14",
         "zod": "^4.6.7",
       },
@@ -45,7 +45,7 @@
 
     "@hono/zod-validator": ["@hono/zod-validator@0.9.1", "", { "peerDependencies": { "hono": ">=4.11.2", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw=="],
 
-    "@interactive-inc/flume": ["@interactive-inc/flume@0.11.0", "", { "dependencies": { "zod": "^4.4.3" } }, "sha512-Sjme6wpx9aFrs3qRc7C3jF5EJKqOLFgdnpmbgwq463Cx5zF7OB7pvA13CkQ6iP6I953GVL1Ca4ezRAGjEw/T7g=="],
+    "@interactive-inc/flume": ["@interactive-inc/flume@0.13.0", "", { "dependencies": { "zod": "^4.6.7" } }, "sha512-dDePylP3a4E9MvSmKBFnQmNFOwc8V6ilchpBQbLcdILcmKbf26Dbije4OQrPijVl/TYylXNGOqBUcVnZPv6Fzg=="],
 
     "@jridgewell/resolve-uri": ["@jridgewell/resolve-uri@3.1.2", "", {}, "sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw=="],
 
