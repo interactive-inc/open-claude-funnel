@@ -205,9 +205,12 @@ export class FunnelFlumeSlackListener extends FunnelFlumeSourceListener {
       throw new FunnelAuthFailedError(this.config.name, detail)
     }
 
+    const ownBotUserId = auth.user_id?.trim()
+    if (!ownBotUserId) throw new Error("Invalid Slack auth.test response")
+
     this.processor = new FunnelSlackEventProcessor({
-      ownBotUserId: auth.user_id ?? "",
-      ownBotId: auth.bot_id ?? "",
+      ownBotUserId,
+      ownBotId: auth.bot_id?.trim() ?? "",
       minify: this.config.minify,
     })
 
