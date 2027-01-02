@@ -283,8 +283,7 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
     const lateness = now.getTime() - runAt.getTime()
 
     if (entry.catchupPolicy === "skip" && lateness >= 60_000) {
-      state.set(entry.id, runAt)
-      this.saveState(state)
+      this.saveState(state, { id: entry.id, at: runAt })
       return true
     }
 
@@ -362,8 +361,7 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
   ): boolean {
     if (lastFired !== undefined) return false
 
-    state.set(entryId, now)
-    this.saveState(state)
+    this.saveState(state, { id: entryId, at: now })
     return true
   }
 
@@ -424,8 +422,7 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
     }
 
     // Preserve successful delivery even if a later fire or host callback fails.
-    props.state.set(entry.id, firedAt)
-    this.saveState(props.state)
+    this.saveState(props.state, { id: entry.id, at: firedAt })
     this.observeDiagnostic(() => this.diagnostics.recordProcessed(eventId, "emitted", entry.prompt))
 
     if (this.onFired) {
@@ -443,12 +440,15 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
     }
   }
 
-  private saveState(state: ReadonlyMap<string, Date>): void {
+  private saveState(state: Map<string, Date>, checkpoint?: { id: string; at: Date }): void {
+    const next = checkpoint ? new Map(state).set(checkpoint.id, checkpoint.at) : state
     requireSynchronous(
-      this.lastFiredStore.save(snapshotScheduleState(state)),
+      this.lastFiredStore.save(snapshotScheduleState(next)),
       "schedule state save must be synchronous",
       (error) => this.recordTickError(error),
     )
+    // A later entry can save in this same tick even after a failed write.
+    if (checkpoint) state.set(checkpoint.id, checkpoint.at)
   }
 
   private findMostRecentMatch(cron: string, from: Date, until: Date, entryId: string): Date | null {

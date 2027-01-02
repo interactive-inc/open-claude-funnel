@@ -197,12 +197,21 @@ test("failed pruning cannot mutate a map owned by the host store", async () => {
   }
 })
 
-test("a failed later save cannot update a host-retained checkpoint map without a successful save", async () => {
+test("a later successful save cannot commit a failed checkpoint or suppress its retry", async () => {
   let persisted = new Map<string, Date>()
   let saves = 0
+  const fired: string[] = []
   const listener = new FunnelScheduleListener({
-    config: { id: "source", name: "source", type: "schedule", entries: [once("a"), once("b")] },
+    config: {
+      id: "source",
+      name: "source",
+      type: "schedule",
+      entries: [once("a"), once("b"), once("c")],
+    },
     now,
+    onFired: (entry) => {
+      fired.push(entry.id)
+    },
     lastFiredStore: {
       load: () => persisted,
       save(next) {
@@ -217,10 +226,12 @@ test("a failed later save cannot update a host-retained checkpoint map without a
   }
   try {
     await expect(listener.tick(notify)).rejects.toThrow("checkpoint failed")
-    expect([...persisted.keys()]).toEqual(["a"])
+    expect([...persisted.keys()]).toEqual(["a", "c"])
+    expect(fired).toEqual(["a", "c"])
     await listener.tick(notify)
-    expect(delivered).toEqual(["a", "b", "b"])
-    expect([...persisted.keys()]).toEqual(["a", "b"])
+    expect(delivered).toEqual(["a", "b", "c", "b"])
+    expect(fired).toEqual(["a", "c", "b"])
+    expect([...persisted.keys()]).toEqual(["a", "c", "b"])
   } finally {
     await listener.stop()
   }
