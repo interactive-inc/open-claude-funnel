@@ -193,20 +193,24 @@ describe("FunnelConnectorRegistry → FlumeSlackSource integration", () => {
     await listener.stop()
   })
 
-  test.each([503, 429, 200])(
+  test.each([503, 429, 400, 200])(
     "Slack transient auth.test response (%i) permits recovery",
     async (status) => {
       const healthyFetch = globalThis.fetch
-      globalThis.fetch = (async () =>
-        new Response(JSON.stringify({ ok: false, error: "internal_error" }), {
-          status,
-        })) as unknown as typeof fetch
+      const response = Response.json(
+        status === 400 ? { ok: true } : { ok: false, error: "internal_error" },
+        { status },
+      )
+      globalThis.fetch = (async () => response) as unknown as typeof fetch
       const registry = new FunnelConnectorRegistry({
         descriptors: [slackConnector()],
         diagnosticLog,
       })
       const listener = registry.createListener("channel", slackConfig)
-      await expect(listener.start(async () => {})).rejects.toThrow("Slack auth.test")
+      await expect(listener.start(async () => {})).rejects.toThrow(
+        status === 200 ? "internal_error" : `Slack auth.test HTTP ${status}`,
+      )
+      expect(response.bodyUsed).toBe(status === 200)
       expect(diagnosticLog.queryConnection({}).map((entry) => entry.status)).not.toContain(
         "auth-failed",
       )
