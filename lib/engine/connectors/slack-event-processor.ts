@@ -103,7 +103,10 @@ export class FunnelSlackEventProcessor {
     if (this.ownBotId && botId === this.ownBotId) return { skip: true, reason: "skip:self-bot" }
 
     const rawText = getString(event, "text") ?? ""
-    const mentioned = this.ownBotUserId !== "" && rawText.includes(`<@${this.ownBotUserId}>`)
+    const stripped = rawText.replace(/<@([^<>|]+)(?:\|[^<>]*)?>/g, (token, id: string) =>
+      id === this.ownBotUserId ? "" : token,
+    )
+    const mentioned = stripped !== rawText
     const threadTs = getString(event, "thread_ts") ?? getString(event, "ts") ?? ""
     const ts = getString(event, "ts") ?? ""
     const source = eventType === "app_mention" ? "app_mention" : "message"
@@ -114,7 +117,7 @@ export class FunnelSlackEventProcessor {
       channel: channelId,
       user: userId ?? "",
       rawText,
-      text: stripMention(rawText, this.ownBotUserId),
+      text: stripped.trim(),
       threadTs,
       ts,
       isThreadRoot: threadTs === ts,
@@ -145,6 +148,3 @@ export class FunnelSlackEventProcessor {
     }
   }
 }
-
-const stripMention = (text: string, botUserId: string): string =>
-  (botUserId ? text.replaceAll(`<@${botUserId}>`, "") : text).trim()
