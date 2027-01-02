@@ -8,16 +8,23 @@ const event = { type: "message", user: "USER", channel: "C1", ts: "1.0", text: "
 const make = (now: () => number = () => 0) =>
   new FunnelSlackEventProcessor({ ownBotUserId: "BOT", ownBotId: "BOT_ID", minify: false, now })
 
-test("Slack duplicate detection expires even without an intervening new event", () => {
-  let now = 0
-  const processor = make(() => now)
-  expect(processor.process(event).skip).toBe(false)
-  now = 10_000
-  expect(processor.process(event)).toEqual({ skip: true, reason: "skip:dedup" })
-  now++
-  expect(processor.process(event).skip).toBe(false)
-  expect(processor.process(event)).toEqual({ skip: true, reason: "skip:dedup" })
-})
+test.each([0, 86_400_000])(
+  "Slack duplicates expire without new traffic after a %i ms clock rollback",
+  (rollback) => {
+    let now = 0
+    const processor = make(() => now)
+    expect(processor.process(event).skip).toBe(false)
+    now = 4_000
+    expect(processor.process(event).skip).toBe(true)
+    now -= rollback
+    expect(processor.process(event).skip).toBe(true)
+    now += 6_000
+    expect(processor.process(event)).toEqual({ skip: true, reason: "skip:dedup" })
+    now++
+    expect(processor.process(event).skip).toBe(false)
+    expect(processor.process(event)).toEqual({ skip: true, reason: "skip:dedup" })
+  },
+)
 
 test("expired duplicate results do not depend on unrelated channel traffic", () => {
   let now = 0
