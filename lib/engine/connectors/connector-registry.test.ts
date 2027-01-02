@@ -1,3 +1,4 @@
+import { MemoryFunnelHttpClient } from "@/engine/http/memory-http-client"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { FunnelConnectorRegistry } from "@/engine/connectors/connector-registry"
 import { scheduleConnector } from "@/engine/connectors/schedule-connector"
@@ -22,74 +23,18 @@ beforeEach(() => {
 })
 
 describe("FunnelConnectorRegistry diagnosticLog wiring", () => {
-  // Capture the deps the registry hands to the descriptor without going
-  // through the real Flume-backed listener. A capture descriptor isolates
-  // exactly what the registry passes — useful when the test is about the
-  // registry seam itself, not about Flume's connect path.
-  const captureDescriptor = (recorded: {
-    deps?: { diagnosticLog?: unknown; channelId?: string; signal?: AbortSignal }
-  }) => ({
-    type: "slack",
-    toolExposed: true,
-    createListener(
-      _config: unknown,
-      deps: { diagnosticLog?: unknown; channelId: string; signal?: AbortSignal },
-    ) {
-      recorded.deps = deps
-      return {
-        start: async () => {},
-        stop: async () => {},
-        isAlive: () => true,
-      } as unknown as ReturnType<typeof slackConnector>["createListener"] extends (
-        ...args: unknown[]
-      ) => infer R
-        ? R
-        : never
-    },
-    createAdapter: null,
-    toolName: () => "slack",
-    secretTokens: () => [],
-    buildConfig: (input: Record<string, unknown>) => input as never,
-    applyUpdate: (config: unknown) => config as never,
-    operations: {},
-  })
-
-  test("threads the diagnosticLog into the Slack listener it builds", () => {
-    const recorded: { deps?: { diagnosticLog?: unknown; channelId?: string } } = {}
-    const registry = new FunnelConnectorRegistry({
-      descriptors: [captureDescriptor(recorded)],
-      diagnosticLog,
-    })
-
-    registry.createListener("ch-uuid-1", slackConfig)
-
-    expect(recorded.deps?.diagnosticLog).toBe(diagnosticLog)
-    expect(recorded.deps?.channelId).toBe("ch-uuid-1")
-  })
-
-  test("threads a no diagnosticLog through cleanly when the host omits one", () => {
-    const recorded: { deps?: { diagnosticLog?: unknown } } = {}
-    const registry = new FunnelConnectorRegistry({
-      descriptors: [captureDescriptor(recorded)],
-    })
-
-    registry.createListener("ch-uuid-1", slackConfig)
-
-    expect(recorded.deps?.diagnosticLog).toBeUndefined()
-  })
-
-  test("forwards the shared AbortSignal to every listener it builds", () => {
-    const recorded: { deps?: { signal?: AbortSignal } } = {}
+  test("without diagnostic storage the shared abort still prevents Slack authentication", async () => {
     const controller = new AbortController()
-
+    const http = new MemoryFunnelHttpClient()
     const registry = new FunnelConnectorRegistry({
-      descriptors: [captureDescriptor(recorded)],
+      descriptors: [slackConnector()],
       signal: controller.signal,
+      http,
     })
-
-    registry.createListener("ch-uuid-1", slackConfig)
-
-    expect(recorded.deps?.signal).toBe(controller.signal)
+    const listener = registry.createListener("ch-uuid-1", slackConfig)
+    controller.abort(new Error("host stopped"))
+    await expect(listener.start(async () => {})).rejects.toThrow("host stopped")
+    expect(http.calls).toHaveLength(0)
   })
 
   test("throws for a connector type whose descriptor was not registered", () => {
@@ -102,11 +47,6 @@ describe("FunnelConnectorRegistry diagnosticLog wiring", () => {
 })
 
 describe("FunnelConnectorRegistry → FlumeSlackSource integration", () => {
-  // Flume 0.7+ resolves `globalThis.WebSocket` on every
-  // `createFlumeDefaultDeps()` call, so a per-test patch reaches all the way
-  // into the Slack source. With 0.6 this was impossible — the constructor
-  // was cached at module load — and the whole connected-path was untestable.
-
   const originalFetch = globalThis.fetch
   const originalWebSocket = globalThis.WebSocket
 
@@ -147,8 +87,6 @@ describe("FunnelConnectorRegistry → FlumeSlackSource integration", () => {
   }
 
   beforeEach(() => {
-    diagnosticLog = new MemoryConnectorDiagnosticLog()
-
     globalThis.fetch = (async (url: string | URL) => {
       const target = String(url)
       if (target === "https://slack.com/api/auth.test") {
@@ -180,15 +118,13 @@ describe("FunnelConnectorRegistry → FlumeSlackSource integration", () => {
 
     const listener = registry.createListener("ch-uuid-1", slackConfig)
     await listener.start(async () => {})
-    // The fake WS dispatches "hello" on next tick, after which Flume's
-    // source flips status to "connected" and our listener records the row.
-    await new Promise((resolve) => setTimeout(resolve, 5))
-
     const statuses = diagnosticLog.queryConnection({ type: "slack" }).map((row) => row.status)
 
     expect(statuses).toContain("started")
     expect(statuses).toContain("connected")
-    expect(diagnosticLog.queryConnection({})[0]?.connectorId).toBe("co-1")
+    expect(diagnosticLog.queryConnection({ channelId: "ch-uuid-1" })).toContainEqual(
+      expect.objectContaining({ connectorId: "co-1", status: "connected" }),
+    )
 
     await listener.stop()
   })
@@ -221,15 +157,10 @@ describe("FunnelConnectorRegistry → FlumeSlackSource integration", () => {
   )
 
   test("auth.test transport failures are connection errors, not credential rejections", async () => {
-    globalThis.fetch = (async (url: string | URL) => {
-      if (String(url) === "https://slack.com/api/auth.test") {
-        throw new Error("socket connection closed")
-      }
-
-      return new Response(JSON.stringify({ ok: true }), { status: 200 })
-    }) as unknown as typeof fetch
-
     const registry = new FunnelConnectorRegistry({
+      http: new MemoryFunnelHttpClient().on(() => {
+        throw new Error("socket connection closed")
+      }),
       descriptors: [slackConnector()],
       diagnosticLog,
     })
