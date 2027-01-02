@@ -97,23 +97,26 @@ describe("FunnelSlackEventProcessor", () => {
     }
   })
 
-  test("thread message has isThreadRoot=false", () => {
+  test.each([
+    ["1.0", "1.0", false],
+    ["  1.0 ", "1.0", false],
+    [" ", "2.0", true],
+    ["", "2.0", true],
+  ] as const)("routes thread_ts %j to the correct thread", (thread, target, root) => {
     const result = make().process({
       type: "message",
       user: "UOTHER",
       channel: "C1",
-      ts: "2.0",
-      thread_ts: "1.0",
-      text: "reply",
+      ts: " 2.0 ",
+      thread_ts: thread,
+      text: "<@UBOT> ping",
     })
-
-    expect(result.skip).toBe(false)
-    if (!result.skip) {
-      const event = result.event
-      if (event.kind !== "message") throw new Error("expected message")
-      expect(event.isThreadRoot).toBe(false)
-      expect(event.threadTs).toBe("1.0")
-    }
+    expect(result).toMatchObject({
+      skip: false,
+      event: { ts: "2.0", isThreadRoot: root, threadTs: target },
+      meta: { thread_ts: target },
+      timestamp: "2.0",
+    })
   })
 
   test("skips duplicate (channel, ts) pairs", () => {
