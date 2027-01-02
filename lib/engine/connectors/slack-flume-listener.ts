@@ -281,9 +281,9 @@ export class FunnelFlumeSlackListener extends FunnelFlumeSourceListener {
         },
       })
       status = res.status
+      if (!res.ok && status !== 401 && status !== 403)
+        throw new Error(`Slack auth.test HTTP ${status}`)
       text = await res.text()
-      if (res.status === 429 || res.status >= 500)
-        throw new Error(`Slack auth.test HTTP ${res.status}`)
     } catch (error) {
       // A transport failure says nothing about whether the credential is
       // valid. Keep auth-failed for an actual auth.test rejection so doctor
@@ -296,7 +296,10 @@ export class FunnelFlumeSlackListener extends FunnelFlumeSourceListener {
     const parsed = authTestResponseSchema.safeParse(safeJsonParse(text))
 
     if (status === 401 || status === 403)
-      return { ok: false as const, error: (parsed.success && parsed.data.error) || `HTTP ${status}` }
+      return {
+        ok: false as const,
+        error: (parsed.success && parsed.data.error) || `HTTP ${status}`,
+      }
     if (!parsed.success) {
       throw new Error("Invalid Slack auth.test response")
     }
