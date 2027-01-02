@@ -55,56 +55,44 @@ describe("time channel state ownership", () => {
     expect(idReads).toBe(1)
   })
 
-  test("captures the catch-up policy rather than retaining the caller's mutable object", async () => {
-    const now = Date.UTC(2026, 0, 1, 12)
-    const policy: { mode: "missed"; maxWindowMs: number } = { mode: "missed", maxWindowMs: 120000 }
-    const channel = timeChannel({
-      id: "clock",
-      cron: "* * * * *",
-      catchupPolicy: policy,
-      statePersister: { load: async () => ({ lastFiredAt: now - 120000 }), save: async () => {} },
-    })
-    policy.maxWindowMs = 0
-    const runtime = await channel.build(context)
-    let ticks = 0
-    const running = await new Flume({
-      sources: runtime.sources,
-      deps: { ...createFlumeDefaultDeps(), now: () => now, setTimeout: () => 0, clearTimeout() {} },
-      onEvent: (item) => {
-        if (item.kind === "event") ticks++
-      },
-    }).open()
-    if (running instanceof Error) throw running
-    await running.close()
-    await running.drain()
-    expect(ticks).toBe(2)
-  })
+  test.each(["default", "missed"] as const)(
+    "replays and saves the expected ticks for %s policy",
+    async (mode) => {
+      const now = Date.UTC(2026, 0, 1, 12)
+      const policy = { mode: "missed" as const, maxWindowMs: 120000 }
+      let state: FlumeTimeSourceState = { lastFiredAt: now - 180000 }
+      const channel = timeChannel({
+        id: "clock",
+        cron: "* * * * *",
+        ...(mode === "missed" ? { catchupPolicy: policy } : {}),
+        statePersister: {
+          load: async () => state,
+          save: async (value) => {
+            state = value
+          },
+        },
+      })
+      policy.maxWindowMs = 0
+      const runtime = await channel.build(context)
+      const ticks: unknown[] = []
+      const running = await new Flume({
+        sources: runtime.sources,
+        deps: { ...createFlumeDefaultDeps(), now: () => now },
+        onEvent: (item) => {
+          if (item.kind === "event") ticks.push(item.event.data)
+        },
+      }).open()
+      if (running instanceof Error) throw running
+      await running.close()
+      await running.drain()
+      const expected = mode === "missed" ? [now - 60000, now] : [now]
+      expect(ticks).toEqual(expected.map((firedAt) => expect.objectContaining({ firedAt })))
+      expect(state.lastFiredAt).toBe(now)
+    },
+  )
 
   test("builds a time source without a directory or persistence", async () => {
     const runtime = await timeChannel({ id: "clock", cron: "* * * * *" }).build(context)
     expect(runtime.sources).toHaveLength(1)
-  })
-  test("hands explicit host state to the time source for catch-up", async () => {
-    const calls: string[] = []
-    let state: FlumeTimeSourceState | null = { lastFiredAt: Date.now() - 120000 }
-    const runtime = await timeChannel({
-      id: "clock",
-      cron: "* * * * *",
-      statePersister: {
-        load: async () => {
-          calls.push("load")
-          return state
-        },
-        save: async (value) => {
-          calls.push("save")
-          state = value
-        },
-      },
-    }).build(context)
-    const running = await new Flume({ sources: runtime.sources }).open()
-    if (running instanceof Error) throw running
-    await running.close()
-    await running.drain()
-    expect(calls).toContain("load")
   })
 })
