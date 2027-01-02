@@ -246,6 +246,28 @@ describe("FunnelScheduleListener", () => {
     expect(sent[0]?.meta?.catchup).toBe("true")
   })
 
+  test.each([
+    [-1, false, false],
+    [0, true, true],
+    [1, true, true],
+    [59_999, true, true],
+    [60_000, false, true],
+  ] as const)("one-shot skip at runAt plus %i ms", async (offset, deliver, consumed) => {
+    const entry = buildOnceEntry({ catchupPolicy: "skip" })
+    const lastFiredStore = new FunnelScheduleStateStore()
+    const listener = new FunnelScheduleListener({
+      config: buildConfig([entry]),
+      lastFiredStore,
+      now: () => new Date(Date.parse(entry.runAt) + offset),
+    })
+    const sent: string[] = []
+    await listener.tick(async (_, meta) => {
+      sent.push(meta!.fired_at!)
+    })
+    expect(sent).toEqual(deliver ? [entry.runAt] : [])
+    expect(lastFiredStore.load().has(entry.id)).toBe(consumed)
+  })
+
   test("once checkpoints follow the scheduled instant across reloads and replacements", async () => {
     const lastFiredStore = new FunnelScheduleStateStore()
     const sent: string[] = []
