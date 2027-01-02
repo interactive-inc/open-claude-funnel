@@ -276,3 +276,18 @@ test("path validation preserves encoded separators, percent signs, and dotted na
     expect(await client.start(name, name)).toEqual({ state: "ok" })
   }
 })
+
+test("publish only acknowledges assigned event offsets, not replay boundaries", async () => {
+  let offset = 0
+  const client = new FunnelGatewayClient({
+    baseUrl: "https://gateway.example",
+    token: () => "example-token",
+    fetch: async () => Response.json({ ok: true, offset }),
+  })
+  const publish = () => client.publish("ops", { content: "input" })
+  expect(await publish()).toMatchObject({ state: "error" })
+  offset = Number.MAX_SAFE_INTEGER
+  expect(await publish()).toEqual({ state: "ok", offset })
+  offset++
+  expect(await publish()).toMatchObject({ state: "error" })
+})

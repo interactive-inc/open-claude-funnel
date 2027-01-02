@@ -33,7 +33,7 @@ export type PublishRequest = z.infer<typeof publishRequestSchema>
 
 export const publishResponseSchema = z.object({
   ok: z.literal(true),
-  offset: z.number().int().nonnegative(),
+  offset: z.number().int().positive(),
 })
 
 export type PublishResponse = z.infer<typeof publishResponseSchema>
