@@ -60,6 +60,7 @@ export class FunnelSlackEventProcessor {
   private readonly ownBotId: string
   private readonly minify: boolean
   private readonly now: () => number
+  private previousTime: number | undefined
   private readonly dedup = new Map<string, number>()
 
   constructor(props: Props) {
@@ -83,6 +84,12 @@ export class FunnelSlackEventProcessor {
     const eventTs = getString(event, "event_ts")?.trim() || getString(event, "ts")?.trim()
     const dedupKey = channelId.trim() && eventTs ? JSON.stringify([channelId, eventTs]) : null
     const now = requireTimestamp(this.now())
+    // Keep the remaining window for each identity when the host clock moves back.
+    if (this.previousTime !== undefined && now < this.previousTime) {
+      const delta = now - this.previousTime
+      for (const [key, timestamp] of this.dedup) this.dedup.set(key, timestamp + delta)
+    }
+    this.previousTime = now
     const seenAt = dedupKey === null ? undefined : this.dedup.get(dedupKey)
 
     if (seenAt !== undefined && seenAt >= now - DEDUP_WINDOW)
