@@ -81,7 +81,8 @@ export class FunnelSlackEventProcessor {
       return { skip: true, reason: "skip:subtype" }
 
     const channelId = getString(event, "channel") ?? ""
-    const eventTs = getString(event, "event_ts")?.trim() || getString(event, "ts")?.trim()
+    const ts = getString(event, "ts")?.trim() ?? ""
+    const eventTs = getString(event, "event_ts")?.trim() || ts
     const dedupKey = channelId.trim() && eventTs ? JSON.stringify([channelId, eventTs]) : null
     const now = requireTimestamp(this.now())
     // Keep the remaining window for each identity when the host clock moves back.
@@ -107,8 +108,7 @@ export class FunnelSlackEventProcessor {
       id === this.ownBotUserId ? "" : token,
     )
     const mentioned = stripped !== rawText
-    const threadTs = getString(event, "thread_ts") ?? getString(event, "ts") ?? ""
-    const ts = getString(event, "ts") ?? ""
+    const threadTs = getString(event, "thread_ts")?.trim() || ts
     const source = eventType === "app_mention" ? "app_mention" : "message"
     const emitted = this.minify ? minifySlackEvent(event) : event
 
