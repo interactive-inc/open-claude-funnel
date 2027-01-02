@@ -227,7 +227,8 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
   }
 
   private async tickEntries(notify: NotifyFn, run: number): Promise<void> {
-    const now = this.truncateToMinute(this.readNow())
+    const now = this.readNow()
+    const minute = this.truncateToMinute(now)
     const state = snapshotScheduleState(
       requireSynchronous(
         this.lastFiredStore.load(),
@@ -246,7 +247,8 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
       if (!entry.enabled) continue
 
       try {
-        await this.fireEntry(entry, now, state, notify, run)
+        if (entry.kind === "once") await this.fireOnceEntry(entry, now, minute, state, notify, run)
+        else await this.fireCronEntry(entry, minute, state, notify, run)
       } catch (error) {
         failure ??= { error }
       }
@@ -254,23 +256,10 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
     if (failure) throw failure.error
   }
 
-  private async fireEntry(
-    entry: ScheduleEntry,
-    now: Date,
-    state: Map<string, Date>,
-    notify: NotifyFn,
-    run: number,
-  ): Promise<boolean> {
-    if (entry.kind === "once") {
-      return this.fireOnceEntry(entry, now, state, notify, run)
-    }
-
-    return this.fireCronEntry(entry, now, state, notify, run)
-  }
-
   private async fireOnceEntry(
     entry: Extract<ScheduleEntry, { kind: "once" }>,
     now: Date,
+    minute: Date,
     state: Map<string, Date>,
     notify: NotifyFn,
     run: number,
@@ -286,7 +275,14 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
       return true
     }
 
-    await this.notifyOne({ entry, firedAt: runAt, notify, catchup: lateness > 0, state, run })
+    await this.notifyOne({
+      entry,
+      firedAt: runAt,
+      notify,
+      catchup: runAt.getTime() < minute.getTime(),
+      state,
+      run,
+    })
     return true
   }
 
