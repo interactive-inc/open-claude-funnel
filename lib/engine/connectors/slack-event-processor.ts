@@ -80,8 +80,8 @@ export class FunnelSlackEventProcessor {
       return { skip: true, reason: "skip:subtype" }
 
     const channelId = getString(event, "channel") ?? ""
-    const eventTs = getString(event, "event_ts") || getString(event, "ts") || ""
-    const dedupKey = channelId && eventTs ? JSON.stringify([channelId, eventTs]) : null
+    const eventTs = getString(event, "event_ts")?.trim() || getString(event, "ts")?.trim()
+    const dedupKey = channelId.trim() && eventTs ? JSON.stringify([channelId, eventTs]) : null
     const now = requireTimestamp(this.now())
     const seenAt = dedupKey === null ? undefined : this.dedup.get(dedupKey)
 

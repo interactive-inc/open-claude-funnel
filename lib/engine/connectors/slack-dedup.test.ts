@@ -36,22 +36,26 @@ test("Slack duplicate keys cannot collide when identity fields contain a separat
   expect(processor.process({ ...event, channel: "a", event_ts: "b:c" }).skip).toBe(false)
 })
 
-test("blank event_ts falls back to the actual message timestamp", () => {
+test.each(["", " \t"])("blank event_ts %j falls back to the actual message timestamp", (blank) => {
   const processor = make()
-  const first = { ...event, event_ts: "" }
+  const first = { ...event, event_ts: blank }
   expect(processor.process(first).skip).toBe(false)
   expect(processor.process({ ...first, ts: "2.0" }).skip).toBe(false)
   expect(processor.process(first)).toEqual({ skip: true, reason: "skip:dedup" })
 })
 
 for (const missing of ["channel", "ts"] as const) {
-  test(`messages without ${missing} cannot be falsely deduplicated using an empty identity`, () => {
-    const processor = make()
-    const first: SlackRawEvent = { ...event }
-    delete first[missing]
-    expect(processor.process(first).skip).toBe(false)
-    expect(processor.process({ ...first, text: "different input" }).skip).toBe(false)
-  })
+  test.each([undefined, " ", "\t"])(
+    `messages with ${missing}=%j cannot be falsely deduplicated`,
+    (blank) => {
+      const processor = make()
+      const first: SlackRawEvent = { ...event }
+      if (blank === undefined) delete first[missing]
+      else first[missing] = blank
+      expect(processor.process(first).skip).toBe(false)
+      expect(processor.process({ ...first, text: "different input" }).skip).toBe(false)
+    },
+  )
 }
 
 test("failed Slack serialization cannot consume the duplicate identity before retry", () => {
