@@ -42,7 +42,6 @@ class Socket {
 
 type Options = {
   preprocessEvent?: SlackPreprocessEvent
-  notify: NotifyFn
   reaction?: MemoryHttpHandler
   auth?: MemoryHttpHandler
 }
@@ -89,7 +88,7 @@ const createContext = (options: Options) => {
     })
   return { listener, http, log, emit, host, ownership }
 }
-const setup = async (options: Options) => {
+const setup = async (options: Options & { notify: NotifyFn }) => {
   const context = createContext(options)
   await context.listener.start(options.notify, context.ownership.signal)
   return context
@@ -217,7 +216,6 @@ test("direct stop cancels pending authentication and cannot reopen a late connec
   const authenticated = { body: JSON.stringify({ ok: true, user_id: "BOT", bot_id: "BOT_ID" }) }
   let authCalls = 0
   const context = createContext({
-    notify: async () => {},
     auth: async (request) => {
       if (++authCalls > 1) return authenticated
       requested.resolve(request)
@@ -244,6 +242,55 @@ test("direct stop cancels pending authentication and cannot reopen a late connec
   } finally {
     response.resolve({ body: JSON.stringify({ ok: true }) })
     await startup
+    await context.listener.stop()
+  }
+})
+
+test.each([{}, { user_id: "  ", bot_id: "B" }])(
+  "invalid Slack identity %j does not open a socket and permits retry",
+  async (identity) => {
+    let body = JSON.stringify({ ok: true, ...identity })
+    const { listener, log } = createContext({
+      auth: () => ({ body }),
+    })
+    const before = Socket.instances.length
+    try {
+      await expect(listener.start(async () => {})).rejects.toThrow(
+        "Invalid Slack auth.test response",
+      )
+      expect(Socket.instances).toHaveLength(before)
+      expect(log.queryConnection({}).some((row) => row.status === "auth-failed")).toBe(false)
+      body = JSON.stringify({ ok: true, user_id: "USER" })
+      await listener.start(async () => {})
+      expect(Socket.instances).toHaveLength(before + 1)
+    } finally {
+      await listener.stop()
+    }
+  },
+)
+
+test("padded auth identities suppress self messages and allow another user", async () => {
+  const users: string[] = []
+  const delivered = Promise.withResolvers<void>()
+  const context = await setup({
+    auth: () => ({ body: JSON.stringify({ ok: true, user_id: " BOT ", bot_id: " B " }) }),
+    preprocessEvent: (event) => ({
+      ...event,
+      user: event.text,
+      bot_id: event.text === "OTHER_BOT" ? "B" : undefined,
+    }),
+    notify: async (_, meta) => {
+      users.push(String(meta?.user_id))
+      if (meta?.user_id === "OTHER") delivered.resolve()
+    },
+  })
+  try {
+    context.emit("BOT")
+    context.emit("OTHER_BOT")
+    context.emit("OTHER")
+    await delivered.promise
+    expect(users).toEqual(["OTHER"])
+  } finally {
     await context.listener.stop()
   }
 })
@@ -309,7 +356,6 @@ test.each([
   "auth.test HTTP %i keeps free text out of diagnostics",
   async (status, error, detail) => {
     const { listener, log } = createContext({
-      notify: async () => {},
       auth: () => ({ status, body: JSON.stringify({ ok: false, error }) }),
     })
     await expect(listener.start(async () => {})).rejects.toThrow(detail)
