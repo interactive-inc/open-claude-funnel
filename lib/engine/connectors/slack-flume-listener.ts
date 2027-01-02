@@ -348,6 +348,8 @@ export class FunnelFlumeSlackListener extends FunnelFlumeSourceListener {
       return
     }
 
+    if (event.type !== "events_api") return
+
     // Flume's Slack source delivers the envelope's `payload` as `event.data`.
     // The events_api envelope nests the actual event under `payload.event`, so
     // we unwrap once more to reach the raw Slack event the processor expects.

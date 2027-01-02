@@ -78,9 +78,9 @@ const createContext = (options: Options) => {
     },
   })
   let eventNumber = 0
-  const emit = (text: string) =>
+  const emit = (text: string, type = "events_api") =>
     Socket.instances.at(-1)!.emit({
-      type: "events_api",
+      type,
       envelope_id: String(++eventNumber),
       payload: {
         event: { type: "message", user: "USER", channel: "C1", ts: String(eventNumber), text },
@@ -268,6 +268,28 @@ test.each([{}, { user_id: "  ", bot_id: "B" }])(
     }
   },
 )
+
+test("only events_api envelopes feed nested messages to preprocessing", async () => {
+  const seen: unknown[] = []
+  const delivered = Promise.withResolvers<void>()
+  const context = await setup({
+    preprocessEvent: (event) => {
+      seen.push(event.text)
+      return event
+    },
+    notify: async (_, meta) => {
+      if (meta?.thread_ts === "2") delivered.resolve()
+    },
+  })
+  try {
+    context.emit("unsupported", "slash_commands")
+    context.emit("accepted")
+    await delivered.promise
+    expect(seen).toEqual(["accepted"])
+  } finally {
+    await context.listener.stop()
+  }
+})
 
 test("padded auth identities suppress self messages and allow another user", async () => {
   const users: string[] = []

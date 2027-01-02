@@ -13,6 +13,8 @@ Funnel のジョブは外部の接続を共有し、Agent SDK・Claude Code Chan
 | HTTP の待受・認証・公開範囲 | ホスト。Bun 用の薄い server helper は選択可能 |
 | 再起動をまたぐイベント・発火状態の保存 | ホストが注入した store |
 
+Slack では `events_api` の `payload.event` だけをメッセージの前処理と配信に渡す。`interactive` はホストの `onInteractive` で扱い、ほかの種別は同じ形のデータを含んでいても無視する。
+
 `new Funnel()` はメモリ内の設定を作る。ファイルを読まず、フォルダを作らず、ポートを開かない。コネクタと待受ポートと認証は明示する。SQLite は任意の sub-entry に隔離する。
 
 既定のメモリ設定 store は、通常のオブジェクト・配列・null prototype の辞書からなる設定データを循環参照も含めて切り離す。初期値・読込結果・書込値・更新の draft や戻り値から保存内容を書き換えられない。更新は同期 callback の正常終了後に共通 schema を検証してから確定し、失敗した draft は捨てる。更新中の別の書込と非同期 callback は拒否し、読込は直前の確定済み設定を返す。関数やクラスインスタンスなど通常の設定データではない値は、ホスト所有の参照として維持する。その内部状態は store の transaction 対象に含めない。
