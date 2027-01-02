@@ -108,8 +108,33 @@ test("a partial self MESSAGE_UPDATE cannot loop back through the real Flume disp
   }
 })
 
-for (const failingLogger of [false, true]) {
-  test(`a malformed replacement READY invalidates the old identity even when reporting fails: ${failingLogger}`, async () => {
+for (const { label, failingLogger, invalid, valid } of [
+  {
+    label: "missing identity",
+    failingLogger: false,
+    invalid: {},
+    valid: { user: { id: "NEXT_BOT" } },
+  },
+  {
+    label: "logger failure",
+    failingLogger: true,
+    invalid: {},
+    valid: { user: { id: "" }, user_id: "NEXT_BOT" },
+  },
+  {
+    label: "blank identity",
+    failingLogger: false,
+    invalid: { user: { id: "  " }, user_id: "\t" },
+    valid: { user: { id: "NEXT_BOT" } },
+  },
+  {
+    label: "blank nested ID",
+    failingLogger: false,
+    invalid: {},
+    valid: { user: { id: " " }, user_id: " NEXT_BOT " },
+  },
+]) {
+  test(`replacement READY blocks delivery until self filtering recovers: ${label}`, async () => {
     class Logger extends NoopFunnelLogger {
       override error(): void {
         throw new Error("reporter failed")
@@ -134,7 +159,12 @@ for (const failingLogger of [false, true]) {
         s: 2,
         d: { id: "before", channel_id: "channel", author: { id: "USER" } },
       })
-      Socket.latest.emit({ op: 0, t: "READY", s: 3, d: { session_id: "replacement-session" } })
+      Socket.latest.emit({
+        op: 0,
+        t: "READY",
+        s: 3,
+        d: { session_id: "replacement-session", ...invalid },
+      })
       Socket.latest.emit({
         op: 0,
         t: "MESSAGE_CREATE",
@@ -145,7 +175,7 @@ for (const failingLogger of [false, true]) {
         op: 0,
         t: "READY",
         s: 5,
-        d: { session_id: "valid-session", user: { id: "NEXT_BOT" } },
+        d: { session_id: "valid-session", ...valid },
       })
       Socket.latest.emit({
         op: 0,
@@ -169,45 +199,6 @@ for (const failingLogger of [false, true]) {
     }
   })
 }
-
-test("a replacement READY can use user_id when nested user.id is empty", async () => {
-  const diagnostics = new MemoryConnectorDiagnosticLog()
-  const listener = new Listener({
-    config: { id: "source", name: "events", type: "discord", botToken: "example-token" },
-    diagnosticLog: diagnostics,
-    flumeDeps: { WebSocket: Socket as unknown as NonNullable<FlumeRuntimeDeps["WebSocket"]> },
-  })
-  const delivered: string[] = []
-  try {
-    await listener.start(async (content) => {
-      delivered.push(content)
-    })
-    await listener.flush()
-    Socket.latest.emit({
-      op: 0,
-      t: "READY",
-      s: 2,
-      d: { session_id: "replacement-session", user: { id: "" }, user_id: "NEXT_BOT" },
-    })
-    Socket.latest.emit({
-      op: 0,
-      t: "MESSAGE_UPDATE",
-      s: 3,
-      d: { id: "self", channel_id: "channel", author: { id: "NEXT_BOT" } },
-    })
-    Socket.latest.emit({
-      op: 0,
-      t: "MESSAGE_CREATE",
-      s: 4,
-      d: { id: "other", channel_id: "channel", author: { id: "USER" } },
-    })
-    await listener.flush()
-    expect(delivered.map((content) => JSON.parse(content).id)).toEqual(["other"])
-    expect(diagnostics.queryProcessed({ outcome: "skip:ready-missing-user-id" })).toEqual([])
-  } finally {
-    await listener.stop()
-  }
-})
 
 for (const stage of ["raw", "processed", "connection"] as const) {
   test(`failed Discord ${stage} diagnostics cannot suppress startup, delivery or shutdown`, async () => {
