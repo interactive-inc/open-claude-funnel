@@ -22,19 +22,19 @@ describe("Slack input boundaries", () => {
     }
   })
 
-  test("removes only the literal own mention", () => {
-    const result = processor("B.OT").process(event({ text: "<@B.OT> hello <@BXOT>" }))
-    expect(result.skip).toBe(false)
-    if (result.skip || result.event.kind !== "message") throw new Error("Expected a message")
-    expect(result.event.text).toBe("hello <@BXOT>")
-    expect(result.shouldReact).toBe(true)
-  })
-
-  test("handles regex metacharacters in identities literally", () => {
-    const result = processor("[BOT").process(event({ text: "<@[BOT> hello <@[BOT>" }))
-    expect(result.skip).toBe(false)
-    if (result.skip || result.event.kind !== "message") throw new Error("Expected a message")
-    expect(result.event.text).toBe("hello")
+  test.each([
+    ["B.OT", "<@B.OT> hello <@BXOT>", "hello <@BXOT>", true],
+    ["[BOT", "<@[BOT> hello <@[BOT>", "hello", true],
+    ["UBOT", "<@UBOT|old> hello <@U2|UBOT>", "hello <@U2|UBOT>", true],
+    ["UBOT", " <@UBOT2|UBOT> ", "<@UBOT2|UBOT>", false],
+  ] as const)("matches only the literal bot ID in %s %s", (id, rawText, text, mentioned) => {
+    const result = processor(id).process(event({ text: rawText }))
+    expect(result).toMatchObject({
+      skip: false,
+      event: { kind: "message", rawText, text, mentioned },
+      meta: { mentioned: String(mentioned) },
+      shouldReact: mentioned,
+    })
   })
 
   test("unknown identity does not recognize or remove an empty mention", () => {
