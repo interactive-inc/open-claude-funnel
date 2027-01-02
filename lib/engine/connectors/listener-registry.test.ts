@@ -533,50 +533,48 @@ describe("FunnelListenerRegistry", () => {
     await registry.stopAll()
   })
 
-  test("dead-listener recovery retries when its replacement fails to start", async () => {
-    let startAttempts = 0
-
-    class FailsFirstRecoveryListener extends FunnelConnectorListener {
-      alive = false
-
-      async start(): Promise<void> {
-        startAttempts += 1
-
-        if (startAttempts === 2) throw new Error("network unavailable")
-
-        this.alive = true
+  test.each(["automatic", "manual"])(
+    "a successful %s start resets the recovery delay",
+    async (mode) => {
+      let attempts = 0
+      const delays: number[] = []
+      class IntermittentListener extends FakeListener {
+        override async start(): Promise<void> {
+          attempts++
+          if (attempts === 2 || (mode === "manual" && attempts === 3))
+            throw new Error("network unavailable")
+          this.alive = true
+        }
       }
-
-      async stop(): Promise<void> {
-        this.alive = false
+      const listener = new IntermittentListener()
+      const registry = new FunnelListenerRegistry({
+        channels: buildRegistry(listener),
+        notify: async () => {},
+        startTimeoutMs: 30_000,
+        sleep: async (ms) => {
+          if (ms !== 30_000) delays.push(ms)
+        },
+      })
+      try {
+        await registry.start("ops", "cron")
+        listener.alive = false
+        await registry.runHealthCheckForTest()
+        expect(attempts).toBe(3)
+        expect(delays).toEqual([1000, 2000])
+        if (mode === "manual") {
+          expect(registry.isRunning("ops", "cron")).toBe(false)
+          expect((await registry.start("ops", "cron")).ok).toBe(true)
+        }
+        expect(registry.list()[0]?.failureCount).toBe(0)
+        listener.alive = false
+        await registry.runHealthCheckForTest()
+        expect(delays).toEqual([1000, 2000, 1000])
+        expect(registry.isRunning("ops", "cron")).toBe(true)
+      } finally {
+        await registry.stopAll()
       }
-
-      override isAlive(): boolean {
-        return this.alive
-      }
-    }
-
-    const listener = new FailsFirstRecoveryListener()
-    const registry = new FunnelListenerRegistry({
-      channels: {
-        listAllConnectors: () => [view],
-        createListener: () => ({ config, channelId: "ch-1", listener }),
-      },
-      notify: async () => {},
-      logger: new NoopFunnelLogger(),
-      sleep: async () => {},
-    })
-
-    await registry.start("ops", "cron")
-    listener.alive = false
-
-    await registry.runHealthCheckForTest()
-
-    expect(startAttempts).toBe(3)
-    expect(registry.isRunning("ops", "cron")).toBe(true)
-
-    await registry.stopAll()
-  })
+    },
+  )
 
   test("health check recreates a configured listener missing from runtime state", async () => {
     const listener = new FakeListener()

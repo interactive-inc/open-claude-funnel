@@ -46,7 +46,6 @@ type RecoveryWait = ListenerNames & { controller: AbortController }
 type ListenerStats = {
   events: number
   errors: number
-  failureCount: number
   lastEventAt: string | null
 }
 
@@ -419,6 +418,7 @@ export class FunnelListenerRegistry {
         controller: input.controller,
       })
       this.pendingRetry.delete(key)
+      this.failureCounts.delete(key)
       this.ensureStats(key)
       this.logger?.info(`${created.config.type} listener started`, {
         channel: channelName,
@@ -669,7 +669,7 @@ export class FunnelListenerRegistry {
 
     if (existing) return existing
 
-    const fresh: ListenerStats = { events: 0, errors: 0, failureCount: 0, lastEventAt: null }
+    const fresh: ListenerStats = { events: 0, errors: 0, lastEventAt: null }
 
     this.stats.set(key, fresh)
 
@@ -933,11 +933,7 @@ export class FunnelListenerRegistry {
     if (!current) return
     const result = await this.start(current.channelName, current.name)
 
-    if (result.ok) {
-      this.pendingRetry.delete(retry.key)
-      this.failureCounts.delete(retry.key)
-      return
-    }
+    if (result.ok) return
 
     if (result.retriable === false) {
       // Drop a non-retriable failure from the queue. The registry will
@@ -989,7 +985,6 @@ export class FunnelListenerRegistry {
     const result = await this.start(current.channelName, current.name)
 
     if (result.ok) {
-      this.failureCounts.delete(key)
       this.logger?.info(`${type} listener recovered`, {
         channel: channelName,
         connector: connectorName,
