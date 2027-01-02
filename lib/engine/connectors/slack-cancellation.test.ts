@@ -318,3 +318,36 @@ test.each([
     expect(JSON.stringify(entries)).not.toContain("private details")
   },
 )
+
+test.each([
+  [429, '{"ok":true}', "HTTP 429"],
+  [502, "private text", "HTTP 502"],
+  [200, "private text", "invalid_response"],
+  [200, '{"ok":false,"error":"private text"}', "unknown"],
+  [200, '{"ok":false,"error":"missing_scope"}', "missing_scope"],
+] as const)(
+  "reaction diagnostics use only status or code for %i %s",
+  async (status, body, reason) => {
+    const requested = Promise.withResolvers<void>()
+    const context = await setup({
+      notify: async () => {},
+      reaction: () => {
+        requested.resolve()
+        return { status, body }
+      },
+    })
+    try {
+      context.emit("hello <@BOT>")
+      await requested.promise
+      await Bun.sleep(0)
+      expect(
+        context.log
+          .queryProcessed({ outcome: "emitted:reaction-failed" })
+          .map((row) => row.payload),
+      ).toEqual(["slack reactions.add: " + reason])
+      expect(context.log.queryProcessed({ outcome: "emitted" })).toHaveLength(1)
+    } finally {
+      await context.listener.stop()
+    }
+  },
+)

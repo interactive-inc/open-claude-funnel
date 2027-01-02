@@ -459,11 +459,13 @@ export class FunnelFlumeSlackListener extends FunnelFlumeSourceListener {
     // (already_reacted, channel_not_found, invalid_auth, ...). Promote those
     // to thrown errors so the diagnostic outcome above sees them.
     signal?.throwIfAborted()
+    if (!res.ok) throw new Error(`slack reactions.add: HTTP ${res.status}`)
     const text = await res.text()
     signal?.throwIfAborted()
-    const parsed = parseSlackResponse(text)
-    if (!parsed.ok) {
-      throw new Error(`slack reactions.add: ${parsed.error ?? `status=${res.status}`}`)
+    const parsed = slackResponseSchema.safeParse(safeJsonParse(text))
+    if (!parsed.success) throw new Error("slack reactions.add: invalid_response")
+    if (!parsed.data.ok) {
+      throw new Error(`slack reactions.add: ${parsed.data.error ?? "unknown"}`)
     }
   }
 }
@@ -479,15 +481,4 @@ const safeJsonParse = (text: string): unknown => {
   }
 }
 
-const slackResponseSchema = z.object({
-  ok: z.boolean(),
-  error: z.string().optional(),
-})
-
-const parseSlackResponse = (text: string): { ok: boolean; error?: string } => {
-  const parsed = slackResponseSchema.safeParse(safeJsonParse(text))
-
-  if (!parsed.success) return { ok: false, error: `non-JSON response: ${text.slice(0, 200)}` }
-
-  return parsed.data
-}
+const slackResponseSchema = authTestResponseSchema.pick({ ok: true, error: true })
