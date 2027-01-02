@@ -69,6 +69,48 @@ test("HTTP client publication preserves special metadata keys in replay", async 
   }
 })
 
+test("invalid publish recipients cannot turn into fanout or consume an offset", async () => {
+  const { gateway } = setup()
+  try {
+    let requests = 0
+    const client = new FunnelGatewayClient({
+      baseUrl: "https://gateway.example",
+      token: () => "example-token",
+      fetch: async (url, init) => {
+        requests++
+        return gateway.app.request(String(url), init)
+      },
+    })
+    for (const fields of [
+      { targte: "worker" },
+      { target: " " },
+      { meta: { target: "" } },
+      { target: "worker", meta: { target: "other" } },
+    ]) {
+      const input = { content: "input", ...fields }
+      const response = await gateway.app.request("/channels/ops/publish", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(input),
+      })
+      expect(response.status).toBe(400)
+      expect((await client.publish("ops", input)).state).toBe("error")
+    }
+    expect(requests).toBe(0)
+    expect(() => gateway.emit({ channel: "ops", content: "input", meta: { target: "" } })).toThrow(
+      /target/,
+    )
+    expect(gateway.getBroadcaster().getMetrics().eventsBroadcast).toBe(0)
+    expect(gateway.getEventLog().loadSince(0)).toEqual([])
+    expect(
+      await client.publish("ops", { content: "ok", target: "worker", meta: { target: "worker" } }),
+    ).toEqual({ state: "ok", offset: 1 })
+    expect(gateway.getEventLog().loadSince(0)[0]?.meta?.target).toBe("worker")
+  } finally {
+    await gateway.stop()
+  }
+})
+
 test("publication does not coerce non-record metadata into empty dictionaries", () => {
   for (const meta of [[], new Map(), new Date(0)])
     expect(publishRequestSchema.safeParse({ content: "input", meta }).success).toBe(false)
