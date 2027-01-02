@@ -285,7 +285,7 @@ test("new final database cannot occupy an earlier store's differently cased jour
     writeFileSync(join(directory, "probe"), "probe")
     const paths = {
       rawPath: join(directory, "events.db"),
-      processedPath: join(directory, "processed.db"),
+      processedPath: ":memory:",
       connectionPath: join(directory, "Events.db-JOURNAL"),
     }
     if (existsSync(join(directory, "PROBE"))) {

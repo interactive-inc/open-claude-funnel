@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
-import { rmSync } from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { ConnectorDiagnosticLog } from "@/engine/diagnostic-log/diagnostic-log"
@@ -560,50 +560,42 @@ describe.skipIf(!isBun)("SqliteConnectorDiagnosticLog retention", () => {
 })
 
 describe.skipIf(!isBun)("SqliteConnectorDiagnosticLog forward-compat", () => {
-  let rawPath = ""
-  let processedPath = ""
-  let connectionPath = ""
-
-  beforeEach(() => {
-    const stamp = `${Math.floor(performance.now())}-${process.pid}`
-    rawPath = join(tmpdir(), `diag-fc-raw-${stamp}.db`)
-    processedPath = join(tmpdir(), `diag-fc-proc-${stamp}.db`)
-    connectionPath = join(tmpdir(), `diag-fc-conn-${stamp}.db`)
-  })
-
-  afterEach(() => {
-    for (const path of [rawPath, processedPath, connectionPath]) {
-      for (const suffix of ["", "-wal", "-shm"]) rmSync(`${path}${suffix}`, { force: true })
-    }
-  })
-
   test("statusOf degrades an unknown stored status to 'error'", () => {
-    // Create the tables via the real log, then close it.
-    const log = new SqliteConnectorDiagnosticLog({ rawPath, processedPath, connectionPath })
-    log.recordConnection(connection({ status: "connected" }))
-    log.close()
-
-    // Write a row carrying a status outside the union, as a newer build might.
-    const writer = new Database(connectionPath)
-    const event = JSON.stringify({
-      type: "slack",
-      connector_id: "co-1",
-      channel_id: "ch-1",
-      status: "quantum-entangled",
-      detail: "",
-    })
+    const directory = mkdtempSync(join(tmpdir(), "diag-fc-"))
+    const connectionPath = join(directory, "connection.db")
+    const paths = { rawPath: ":memory:", processedPath: ":memory:", connectionPath }
     try {
-      writer.run("INSERT INTO logs (ts, type, event) VALUES (?, ?, ?)", [1, "slack", event])
+      const log = new SqliteConnectorDiagnosticLog(paths)
+      try {
+        log.recordConnection(connection({ status: "connected" }))
+      } finally {
+        log.close()
+      }
+
+      // Write a row carrying a status outside the union, as a newer build might.
+      const writer = new Database(connectionPath)
+      const event = JSON.stringify({
+        type: "slack",
+        connector_id: "co-1",
+        channel_id: "ch-1",
+        status: "quantum-entangled",
+        detail: "",
+      })
+      try {
+        writer.run("INSERT INTO logs (ts, type, event) VALUES (?, ?, ?)", [1, "slack", event])
+      } finally {
+        writer.close(true)
+      }
+
+      const reopened = new SqliteConnectorDiagnosticLog(paths)
+      try {
+        const statuses = reopened.queryConnection({ limit: 100 }).map((r) => r.status)
+        expect(statuses.sort()).toEqual(["connected", "error"])
+      } finally {
+        reopened.close()
+      }
     } finally {
-      writer.close(true)
+      rmSync(directory, { recursive: true, force: true })
     }
-
-    const reopened = new SqliteConnectorDiagnosticLog({ rawPath, processedPath, connectionPath })
-    const statuses = reopened.queryConnection({ limit: 100 }).map((r) => r.status)
-    reopened.close()
-
-    // The unknown value is narrowed to "error" rather than leaking a bad type.
-    expect(statuses).toContain("error")
-    expect(statuses).toContain("connected")
   })
 })
