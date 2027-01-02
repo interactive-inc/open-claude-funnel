@@ -70,8 +70,12 @@ for (const method of ["insert", "batch", "write"] as const) {
     try {
       const log = new SqliteEventLog<string>({ path, maxBytes: 1, targetBytes: 0 })
       try {
-        for (let index = 0; index < 499; index++)
-          expect(log.insert({ ts: 0, event: "retained" })).not.toBeInstanceOf(Error)
+        // Only the boundary write needs to exercise the individual operation.
+        const seed = log.insertMany(
+          Array.from({ length: 499 }, () => ({ ts: 0, event: "retained" })),
+        )
+        expect(seed).toHaveLength(499)
+        expect(log.getMaxSeq()).toBe(499)
         const control = new Database(path)
         try {
           control.run(
