@@ -662,6 +662,13 @@ export class FunnelBroadcaster {
   private deliverEvent(content: string, meta?: Record<string, string>): ReplayableEvent {
     if (this.latestOffset >= Number.MAX_SAFE_INTEGER)
       throw new RangeError("event offset range exhausted")
+    const snapshot = meta ? Object.freeze({ ...meta }) : undefined
+    if (
+      snapshot &&
+      Object.hasOwn(snapshot, "target") &&
+      (typeof snapshot.target !== "string" || !snapshot.target.trim())
+    )
+      throw new TypeError("meta.target must be a nonblank subscriber ID")
     const broadcastAt = requireTimestamp(this.now())
     if (this.channels) {
       this.channelDelivery.clear()
@@ -670,7 +677,7 @@ export class FunnelBroadcaster {
     this.latestOffset += 1
     const event: PendingEvent = {
       content,
-      meta: meta ? Object.freeze({ ...meta }) : undefined,
+      meta: snapshot,
       offset: this.latestOffset,
     }
     const recipients = this.pickRecipients(event)

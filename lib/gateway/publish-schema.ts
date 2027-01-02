@@ -7,17 +7,27 @@ import { recordSchema } from "@/record-schema"
  * (request shape). The route resolves `channel` from the path; this body
  * covers everything else.
  */
-export const publishRequestSchema = z.object({
-  content: z.string().min(1),
-  meta: recordSchema(z.string()).optional(),
-  connector: z.string().min(1).optional(),
-  /**
-   * Address the event to a single subscriber. When set, only the WS client that
-   * declared this id at upgrade time (`?id=<subscriberId>`) receives it. Omit for
-   * the default fanout. The route surfaces it to subscribers as `meta.target`.
-   */
-  target: z.string().min(1).optional(),
-})
+export const publishRequestSchema = z
+  .strictObject({
+    content: z.string().min(1),
+    meta: recordSchema(z.string()).optional(),
+    connector: z.string().min(1).optional(),
+    /**
+     * Address the event to a single subscriber. When set, only the WS client that
+     * declared this id at upgrade time (`?id=<subscriberId>`) receives it. Omit for
+     * the default fanout. The route surfaces it to subscribers as `meta.target`.
+     */
+    target: z.string().regex(/\S/).optional(),
+  })
+  .refine(
+    ({ target, meta }) =>
+      meta?.target === undefined ||
+      (meta.target.trim().length > 0 && (target === undefined || target === meta.target)),
+    {
+      path: ["meta", "target"],
+      message: "expected a nonblank recipient consistent with target",
+    },
+  )
 
 export type PublishRequest = z.infer<typeof publishRequestSchema>
 
