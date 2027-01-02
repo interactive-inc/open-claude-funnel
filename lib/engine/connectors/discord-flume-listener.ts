@@ -204,7 +204,7 @@ export class FunnelFlumeDiscordListener extends FunnelFlumeSourceListener {
     this.processor = null
     const fromUser = isRecord(data.user) ? readString(data.user, "id") : undefined
     const fromTop = readString(data, "user_id")
-    const ownUserId = fromUser || fromTop || ""
+    const ownUserId = fromUser?.trim() || fromTop?.trim() || ""
 
     if (!ownUserId) {
       // Keep dispatches blocked until a usable READY arrives, and surface the
