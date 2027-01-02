@@ -300,3 +300,21 @@ test("preprocessing from an old Slack lifecycle cannot deliver into a restarted 
     await context.listener.stop()
   }
 })
+
+test.each([
+  [401, "bad token\nprivate details", "HTTP 401"],
+  [403, "invalid_auth", "invalid_auth"],
+  [200, "invalid_auth\nprivate details", "unknown error"],
+] as const)(
+  "auth.test HTTP %i keeps free text out of diagnostics",
+  async (status, error, detail) => {
+    const { listener, log } = createContext({
+      notify: async () => {},
+      auth: () => ({ status, body: JSON.stringify({ ok: false, error }) }),
+    })
+    await expect(listener.start(async () => {})).rejects.toThrow(detail)
+    const entries = log.queryConnection({})
+    expect(entries.some((entry) => entry.status === "auth-failed")).toBe(status !== 200)
+    expect(JSON.stringify(entries)).not.toContain("private details")
+  },
+)

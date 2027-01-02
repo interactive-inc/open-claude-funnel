@@ -71,7 +71,11 @@ const authTestResponseSchema = z.object({
   ok: z.boolean(),
   user_id: z.string().optional(),
   bot_id: z.string().optional(),
-  error: z.string().optional(),
+  error: z
+    .string()
+    .regex(/^[a-z_]{1,64}$/)
+    .optional()
+    .catch(undefined),
 })
 
 const AUTH_TEST_URL = "https://slack.com/api/auth.test"
