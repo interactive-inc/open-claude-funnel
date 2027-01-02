@@ -275,9 +275,8 @@ export class FunnelScheduleListener extends FunnelConnectorListener {
     notify: NotifyFn,
     run: number,
   ): Promise<boolean> {
-    if (state.has(entry.id)) return false
-
     const runAt = new Date(entry.runAt)
+    if (state.get(entry.id)?.getTime() === runAt.getTime()) return false
     if (now.getTime() < runAt.getTime()) return false
 
     const lateness = now.getTime() - runAt.getTime()

@@ -246,65 +246,54 @@ describe("FunnelScheduleListener", () => {
     expect(sent[0]?.meta?.catchup).toBe("true")
   })
 
-  test("fires a native once entry no earlier than runAt and never repeats it", async () => {
-    const sharedState = new FunnelScheduleStateStore()
-    const config = buildConfig([buildOnceEntry()])
-    const clock = { now: new Date("2026-01-01T09:00:00.000Z") }
-    const listener = new FunnelScheduleListener({
-      config,
-      lastFiredStore: sharedState,
-      now: () => clock.now,
-    })
-    const sent: Array<{ content: string; meta?: Record<string, string> }> = []
-
-    await listener.tick(async (content, meta) => {
-      sent.push({ content, meta })
-    })
-    expect(sent).toHaveLength(0)
-
-    clock.now = new Date("2026-01-01T09:01:00.000Z")
-    await listener.tick(async (content, meta) => {
-      sent.push({ content, meta })
-    })
-    await listener.tick(async (content, meta) => {
-      sent.push({ content, meta })
-    })
-
-    expect(sent).toHaveLength(1)
-    expect(sent[0]?.content).toBe("do it once")
-    expect(sent[0]?.meta?.schedule_kind).toBe("once")
-    expect(sent[0]?.meta?.run_at).toBe("2026-01-01T09:00:30.000Z")
-    expect(sent[0]?.meta?.fired_at).toBe("2026-01-01T09:00:30.000Z")
-
-    const reloaded = new FunnelScheduleListener({
-      config,
-      lastFiredStore: sharedState,
-      now: () => clock.now,
-    })
-
-    await reloaded.tick(async (content, meta) => {
-      sent.push({ content, meta })
-    })
-    expect(sent).toHaveLength(1)
+  test("once checkpoints follow the scheduled instant across reloads and replacements", async () => {
+    const lastFiredStore = new FunnelScheduleStateStore()
+    const sent: string[] = []
+    let current = "2026-01-01T09:00:00.000Z"
+    const tick = async (entry = buildOnceEntry()) => {
+      const listener = new FunnelScheduleListener({
+        config: buildConfig([entry]),
+        lastFiredStore,
+        now: () => new Date(current),
+      })
+      await listener.tick(async (content, meta) => {
+        expect(content).toBe(entry.prompt)
+        expect(meta?.schedule_kind).toBe("once")
+        expect(meta?.run_at).toBe(entry.runAt)
+        sent.push(meta!.fired_at!)
+      })
+    }
+    await tick()
+    expect(sent).toEqual([])
+    current = "2026-01-01T09:01:00.000Z"
+    await tick()
+    await tick(buildOnceEntry({ runAt: "2026-01-01T18:00:30+09:00" }))
+    expect(sent).toEqual(["2026-01-01T09:00:30.000Z"])
+    const replacement = buildOnceEntry({ runAt: "2026-01-01T09:00:30.001Z" })
+    await tick(replacement)
+    await tick(replacement)
+    expect(sent).toEqual(["2026-01-01T09:00:30.000Z", replacement.runAt])
   })
 
-  test("a missed once entry with skip policy is consumed without firing", async () => {
-    const config = buildConfig([
-      buildOnceEntry({
-        runAt: "2026-01-01T09:00:00.000Z",
-        catchupPolicy: "skip",
-      }),
-    ])
-    const { listener, sent } = buildListener(config, new Date("2026-01-01T09:02:00.000Z"))
-
-    await listener.tick(async (content, meta) => {
-      sent.push({ content, meta })
-    })
-    await listener.tick(async (content, meta) => {
-      sent.push({ content, meta })
-    })
-
-    expect(sent).toHaveLength(0)
+  test("skip consumes only the missed one-shot instant", async () => {
+    const lastFiredStore = new FunnelScheduleStateStore()
+    const now = () => new Date("2026-01-01T09:02:00.000Z")
+    const sent: string[] = []
+    for (const runAt of ["2026-01-01T09:00:00.000Z", now().toISOString()]) {
+      const entry = buildOnceEntry({ runAt, catchupPolicy: "skip" })
+      const listener = new FunnelScheduleListener({
+        config: buildConfig([entry]),
+        lastFiredStore,
+        now,
+      })
+      const notify = async () => {
+        sent.push(runAt)
+      }
+      await listener.tick(notify)
+      await listener.tick(notify)
+      expect(lastFiredStore.load().get(entry.id)?.toISOString()).toBe(runAt)
+    }
+    expect(sent).toEqual([now().toISOString()])
   })
 
   test("prunes state for entries removed from the connector", async () => {
